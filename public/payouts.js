@@ -69,6 +69,27 @@ function render() {
     return tr;
   }));
 
+  // STC Pay
+  $('#stcSwitch').checked = d.stcEnabled;
+  $('#stcLabel').textContent = d.stcEnabled ? 'STC Pay is on' : 'STC Pay is off';
+  $('#stcTotal').textContent = d.totals.stc ? `${sar(d.totals.stc)} SAR recorded by STC Pay so far.` : '';
+  const sr = $('#stcRows');
+  if (!d.stcSales.length) sr.innerHTML = '<tr><td colspan="4" class="empty">No STC Pay sales recorded yet.</td></tr>';
+  else sr.replaceChildren(...d.stcSales.map((x) => {
+    const tr = document.createElement('tr');
+    const s = td(tr, ''); s.innerHTML = '<span class="boothno"></span><span></span>'; s.querySelector('.boothno').textContent = x.booth; s.lastChild.textContent = `${x.name}, ${x.item}`;
+    td(tr, `${sar(x.amount_halalas)} SAR`);
+    td(tr, new Date(x.paid_at * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    const act = td(tr, '', 'act');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm danger'; b.textContent = 'Remove';
+    b.onclick = async () => {
+      if (!(await confirmBox({ title: 'Remove this STC Pay sale?', body: `${sar(x.amount_halalas)} SAR at booth ${x.booth} comes off their totals. Use this for sales recorded by mistake.`, yes: 'Remove sale', danger: true }))) return;
+      try { await api(`/admin/payments/${x.id}/void`, { method: 'POST' }); toast('STC sale removed.'); load(); } catch (e) { toast(e.message, 'bad'); }
+    };
+    act.append(b);
+    return tr;
+  }));
+
   // settings
   $('#openSwitch').checked = d.transfersOpen;
   $('#openLabel').textContent = d.transfersOpen ? 'Sellers can request transfers' : 'Transfers are closed';
@@ -111,6 +132,11 @@ $('#openSwitch').addEventListener('change', async (e) => {
   const on = e.target.checked;
   if (on && !(await confirmBox({ title: 'Open transfers?', body: 'Sellers will be able to request their balance. Only open transfers once HALA has paid the money into your account.', yes: 'Open transfers' }))) { e.target.checked = false; return; }
   try { await api('/admin/settings', { method: 'PUT', body: JSON.stringify({ transfersOpen: on }) }); toast(on ? 'Transfers are open.' : 'Transfers are closed.'); load(); }
+  catch (x) { toast(x.message, 'bad'); e.target.checked = !on; }
+});
+$('#stcSwitch').addEventListener('change', async (e) => {
+  const on = e.target.checked;
+  try { await api('/admin/settings', { method: 'PUT', body: JSON.stringify({ stcEnabled: on }) }); toast(on ? 'STC Pay is on. Sellers see the STC button.' : 'STC Pay is off.'); load(); }
   catch (x) { toast(x.message, 'bad'); e.target.checked = !on; }
 });
 $('#saveMin').onclick = async () => {

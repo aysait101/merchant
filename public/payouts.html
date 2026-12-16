@@ -65,6 +65,20 @@
           </div>
         </section>
 
+        <section class="panel card span-12" aria-labelledby="stcTitle">
+          <div class="page-head">
+            <div><h2 id="stcTitle">STC Pay</h2><p class="lede">Customers scan the seller's own STC Pay barcode, and the money goes straight to that family's STC account. Sellers record each sale on their booth page. No card fee, and nothing to transfer.</p></div>
+            <label class="switch"><input type="checkbox" id="stcSwitch" role="switch"><span id="stcLabel">STC Pay is off</span></label>
+          </div>
+          <p class="fine" style="margin-top:8px">Switch it off for one booth on the Bookings page. <span id="stcTotal"></span></p>
+          <div class="table-wrap" style="margin-top:10px">
+            <table>
+              <thead><tr><th scope="col">Booth</th><th scope="col">Amount</th><th scope="col">Recorded</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+              <tbody id="stcRows"></tbody>
+            </table>
+          </div>
+        </section>
+
         <section class="panel card span-4" aria-labelledby="sTitle">
           <h2 id="sTitle">Transfers</h2>
           <label class="switch" style="margin-top:16px"><input type="checkbox" id="openSwitch" role="switch"><span id="openLabel">Sellers can request transfers</span></label>

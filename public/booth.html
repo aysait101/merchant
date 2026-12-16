@@ -78,12 +78,29 @@
             <div class="help bad" id="sellErr" role="alert"></div>
             <div class="sell-actions">
               <button type="button" class="btn ghost" id="clearBtn">Clear</button>
-              <button type="button" class="btn" id="qrBtn">Show QR code</button>
+              <button type="button" class="btn" id="qrBtn">Card or Apple Pay QR</button>
             </div>
+            <button type="button" class="btn stc block" id="stcBtn" hidden style="margin-top:10px">STC Pay barcode</button>
             <p class="fine" style="margin-top:10px">You can also type the price on your keyboard and press Enter. Between 1 and 500 SAR.</p>
           </div>
 
           <!-- customer QR -->
+          <!-- STC Pay: customer scans the seller's own STC barcode -->
+          <div id="stcView" class="pay-screen" hidden>
+            <span class="stc-tag">STC Pay</span>
+            <p class="big num" id="stcAmount"></p>
+            <ol class="stc-steps">
+              <li>Open <b>your</b> STC Pay app and show your barcode to the customer.</li>
+              <li>The customer scans it and sends exactly <b id="stcAmount2"></b>.</li>
+              <li>Wait until <b>your own</b> STC app shows the money has arrived. Don't accept a screenshot from the customer's phone.</li>
+            </ol>
+            <div class="pay-row">
+              <button type="button" class="btn ghost" id="stcCancel">Back</button>
+              <button type="button" class="btn stc" id="stcDone">Money received</button>
+            </div>
+            <div class="help bad" id="stcErr" role="alert"></div>
+          </div>
+
           <div id="payView" class="pay-screen" hidden>
             <p class="scan" id="payHeadline">Scan to pay</p>
             <p class="big num" id="payAmount"></p>
@@ -132,6 +149,7 @@
               <thead><tr><th scope="col">Card type</th><th scope="col" class="sales-col">Sales</th><th scope="col">Amount</th><th scope="col" class="rate-col">Fee rate</th><th scope="col">Fee</th><th scope="col">You keep</th></tr></thead>
               <tbody id="bdRows"></tbody><tfoot id="bdFoot"></tfoot>
             </table></div>
+            <p class="notice ok" id="stcNote" hidden style="margin-top:12px"></p>
             <p class="fine" style="margin-top:10px">Apple Pay counts as the card inside it, usually mada or Visa. Each sale keeps the fee that applied when it was paid.</p>
           </section>
 

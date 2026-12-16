@@ -3,6 +3,7 @@ import { showView } from '/money.js';
 
 let me = null, entry = '', sale = null, poll = null, countdown = null, wakeLock = null, refreshTimer = null;
 const STATUS_TEXT = { created: 'Waiting', paid: 'Paid', expired: 'Expired', cancelled: 'Cancelled', failed: 'Failed' };
+const UNDO_SECONDS = 600;
 watchConnection();
 
 /* ---------------- session ---------------- */
@@ -30,6 +31,7 @@ function render() {
   pill.textContent = approved ? 'Approved, ready to sell' : 'Waiting for approval';
   $('#pendingNote').hidden = approved;
   $('#qrBtn').disabled = !approved;
+  $('#stcBtn').hidden = !me.stcEnabled; $('#stcBtn').disabled = !approved;
   $('#sTotal').textContent = sar(me.totalHalalas);
   $('#sCount').textContent = me.paidCount;
   $('#sAvg').textContent = sar(me.paidCount ? Math.round(me.totalHalalas / me.paidCount) : 0);
@@ -40,11 +42,23 @@ function render() {
     list.replaceChildren(...me.payments.slice(0, 10).map((p) => {
       const li = document.createElement('li');
       const st = p.status === 'created' && Date.now() / 1000 - p.created_at > 900 ? 'expired' : p.status;
-      li.innerHTML = '<span class="t"></span><span class="a"></span><span></span>';
+      li.innerHTML = '<span class="t"></span><span class="a"></span><span class="st"></span>';
       li.children[0].textContent = new Date(p.created_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       li.children[1].textContent = `${sar(p.amount_halalas)} SAR`;
       const pill = document.createElement('span'); pill.className = `pill ${st}`; pill.textContent = STATUS_TEXT[st] || st;
       li.children[2].append(pill);
+      if (p.method === 'stc') {
+        const tag = document.createElement('span'); tag.className = 'stc-mini'; tag.textContent = 'STC'; li.children[1].append(' ', tag);
+        if (p.status === 'paid' && Date.now() / 1000 - p.paid_at < UNDO_SECONDS) {
+          const u = document.createElement('button'); u.type = 'button'; u.className = 'linkish'; u.textContent = 'Undo';
+          u.setAttribute('aria-label', `Undo STC sale of ${sar(p.amount_halalas)} SAR`);
+          u.onclick = async () => {
+            if (!(await confirmBox({ title: 'Undo this STC sale?', body: `Remove the ${sar(p.amount_halalas)} SAR STC Pay sale from your records. Only do this if you recorded it by mistake.`, yes: 'Undo sale', danger: true }))) return;
+            try { await api(`/payments/${p.id}/undo`, { method: 'POST' }); toast('STC sale removed.'); me = await api('/me'); render(); } catch (e) { toast(e.message, 'bad'); }
+          };
+          li.children[2].append(' ', u);
+        }
+      }
       return li;
     }));
   }
@@ -176,6 +190,31 @@ $('#cancelBtn').onclick = async () => {
 $('#nextBtn').onclick = () => {
   sale = null; entry = ''; showEntry(); exitPresent();
   $('#payView').hidden = true; $('#keypadView').hidden = false;
+};
+
+/* ---------- STC Pay ---------- */
+$('#stcBtn').onclick = () => {
+  const v = parseFloat(entry);
+  if (!entry || !(v >= 1)) { $('#sellErr').textContent = 'Enter a price of at least 1 SAR.'; return; }
+  if (v > 500) { $('#sellErr').textContent = 'The most for one sale is 500 SAR. Split it into two sales.'; return; }
+  const txt = `${v.toFixed(2)} SAR`;
+  $('#stcAmount').textContent = txt; $('#stcAmount2').textContent = txt; $('#stcErr').textContent = '';
+  sale = { stc: true };
+  $('#keypadView').hidden = true; $('#stcView').hidden = false; $('#stcDone').focus();
+};
+$('#stcCancel').onclick = () => { sale = null; $('#stcView').hidden = true; $('#keypadView').hidden = false; };
+$('#stcDone').onclick = async () => {
+  if (!(await confirmBox({ title: `Did ${$('#stcAmount').textContent} arrive in your STC app?`, body: 'Only confirm once your own STC Pay app shows the transfer.', yes: 'Yes, it arrived', no: 'Not yet' }))) return;
+  const btn = $('#stcDone'); busy(btn, true, 'Saving…');
+  try {
+    const r = await api('/payments/stc', { method: 'POST', body: JSON.stringify({ amount: entry.replace(/\.$/, '') }) });
+    chime(); navigator.vibrate?.([80, 60, 80]);
+    toast(`STC Pay sale recorded: ${sar(r.amountHalalas)} SAR`);
+    sale = null; entry = ''; showEntry();
+    $('#stcView').hidden = true; $('#keypadView').hidden = false;
+    me = await api('/me'); render();
+  } catch (x) { $('#stcErr').textContent = x.message; }
+  finally { busy(btn, false); }
 };
 
 /* customer-facing full screen */

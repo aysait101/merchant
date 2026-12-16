@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS reservations (
   pass_hash     TEXT    NOT NULL,
   pass_salt     TEXT    NOT NULL,
   status        TEXT    NOT NULL DEFAULT 'pending',  -- pending | approved | rejected
-  created_at    INTEGER NOT NULL
+  created_at    INTEGER NOT NULL,
+  stc_allowed   INTEGER NOT NULL DEFAULT 1           -- organisers can switch STC Pay off per booth
 );
 -- One live reservation per booth (rejected ones free the booth again)
 CREATE UNIQUE INDEX IF NOT EXISTS one_live_booking
@@ -37,7 +38,8 @@ CREATE TABLE IF NOT EXISTS payments (
   expires_at     INTEGER NOT NULL,
   paid_at        INTEGER,
   card_scheme    TEXT,                    -- mada | visa | mastercard | amex | gcc
-  fee_halalas    INTEGER                  -- HALA fee, fixed when paid
+  fee_halalas    INTEGER,                 -- HALA fee, fixed when paid
+  method         TEXT NOT NULL DEFAULT 'gateway'  -- gateway | stc (logged by the seller, paid directly)
 );
 CREATE INDEX IF NOT EXISTS payments_by_booth ON payments(reservation_id, created_at);
 

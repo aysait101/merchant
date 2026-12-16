@@ -5,7 +5,7 @@ import {
   destroySession, rateLimit, clientIp, sameOrigin, cleanText,
 } from './lib/security.js';
 import { createPayment, cancelPayment, verifyWebhook, fetchPaymentStatus, sendPayout } from './lib/hala.js';
-import { SCHEMES, getSettings, saveSetting, feeFor, normaliseScheme, validateRates } from './lib/fees.js';
+import { SCHEMES, SCHEME_NAMES, getSettings, saveSetting, feeFor, normaliseScheme, validateRates } from './lib/fees.js';
 import { seal, open, cleanIban, validIban } from './lib/vault.js';
 
 const MAX_SAR = 500;          // highest single sale allowed (change as needed)
@@ -57,20 +57,29 @@ export async function onRequest(ctx) {
     const s = await getSession(request, env);
     if (path === '/me' || path.startsWith('/payments') || ['/money', '/bank', '/payouts'].includes(path)) {
       if (!s || s.kind !== 'student') return json({ error: 'Please log in' }, 401);
-      const r = await env.DB.prepare('SELECT id, zone, booth, name, item, description, username, status FROM reservations WHERE id = ?')
+      const r = await env.DB.prepare('SELECT id, zone, booth, name, item, description, username, status, stc_allowed FROM reservations WHERE id = ?')
         .bind(s.reservation_id).first();
       if (!r) return json({ error: 'Please log in' }, 401);
 
       if (m === 'GET' && path === '/me') {
         const pays = await env.DB.prepare(
-          'SELECT id, amount_halalas, status, created_at, paid_at, card_scheme, fee_halalas FROM payments WHERE reservation_id = ? ORDER BY created_at DESC LIMIT 50')
+          'SELECT id, amount_halalas, status, created_at, paid_at, card_scheme, fee_halalas, method FROM payments WHERE reservation_id = ? ORDER BY created_at DESC LIMIT 50')
           .bind(r.id).all();
         const total = await env.DB.prepare(
           "SELECT COALESCE(SUM(amount_halalas),0) AS t, COUNT(*) AS c FROM payments WHERE reservation_id = ? AND status = 'paid'")
           .bind(r.id).first();
-        return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c });
+        const st = await getSettings(env);
+        return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c, stcEnabled: st.stcEnabled && r.stc_allowed === 1 });
       }
       if (m === 'POST' && path === '/payments') return newPayment(request, env, r, url.origin);
+      if (m === 'POST' && path === '/payments/stc') return logStc(request, env, r);
+      const undo = path.match(/^\/payments\/([a-f0-9]{32})\/undo$/);
+      if (m === 'POST' && undo) {
+        const res = await env.DB.prepare(
+          "UPDATE payments SET status = 'cancelled' WHERE id = ? AND reservation_id = ? AND method = 'stc' AND status = 'paid' AND paid_at >= ?")
+          .bind(undo[1], r.id, now() - 600).run();
+        return res.meta.changes ? json({ ok: true }) : json({ error: 'You can only undo an STC Pay sale within 10 minutes. Ask the organisers.' }, 409);
+      }
       if (m === 'GET' && path === '/money') return money(env, r);
       if (m === 'PUT' && path === '/bank') return saveBank(request, env, r, s);
       if (m === 'POST' && path === '/payouts') return requestPayout(request, env, r);
@@ -103,7 +112,9 @@ export async function onRequest(ctx) {
         const rows = await env.DB.prepare(
           `SELECT r.id, r.zone, r.booth, r.name, r.item, r.description, r.username, r.status, r.created_at,
              (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_halalas,
-             (SELECT COUNT(*) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_count
+             (SELECT COUNT(*) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_count,
+             (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid' AND p.method='stc') AS stc_halalas,
+             r.stc_allowed
            FROM reservations r ORDER BY r.zone, r.booth`).all();
         return json({ reservations: rows.results });
       }
@@ -119,6 +130,11 @@ export async function onRequest(ctx) {
         return p ? json({ iban: await open(env, p.iban_enc) }) : json({ error: 'Not found' }, 404);
       }
       if (pv && m === 'POST' && !pv[2]) return processPayout(request, env, pv[1]);
+      const vs = path.match(/^\/admin\/payments\/([a-f0-9]{32})\/void$/);
+      if (vs && m === 'POST') {
+        const res = await env.DB.prepare("UPDATE payments SET status = 'cancelled' WHERE id = ? AND method = 'stc' AND status = 'paid'").bind(vs[1]).run();
+        return res.meta.changes ? json({ ok: true }) : json({ error: 'Only recorded STC Pay sales can be removed.' }, 409);
+      }
       const act = path.match(/^\/admin\/reservations\/(\d+)$/);
       if (m === 'POST' && act) {
         const { action } = await request.json();
@@ -130,6 +146,10 @@ export async function onRequest(ctx) {
           await env.DB.prepare('UPDATE reservations SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(hash, salt, Number(act[1])).run();
           await env.DB.prepare('DELETE FROM sessions WHERE reservation_id = ?').bind(Number(act[1])).run();
           return json({ ok: true, tempPassword: temp });
+        }
+        if (action === 'stc-on' || action === 'stc-off') {
+          await env.DB.prepare('UPDATE reservations SET stc_allowed = ? WHERE id = ?').bind(action === 'stc-on' ? 1 : 0, Number(act[1])).run();
+          return json({ ok: true });
         }
         if (!['approve', 'reject'].includes(action)) return json({ error: 'Unknown action' }, 400);
         await env.DB.prepare('UPDATE reservations SET status = ? WHERE id = ?')
@@ -155,7 +175,7 @@ async function analytics(env, range) {
 
   const [outcomes, hours, zones, top, booked, prices, schemes] = await Promise.all([
     q(`SELECT CASE WHEN status='created' AND expires_at < ? THEN 'expired' ELSE status END AS s, COUNT(*) AS n, COALESCE(SUM(amount_halalas),0) AS h
-       FROM payments WHERE created_at >= ? GROUP BY s`, t, since),
+       FROM payments WHERE created_at >= ? AND method != 'stc' GROUP BY s`, t, since),
     q(`SELECT CAST(((paid_at + ?) % 86400) / 3600 AS INTEGER) AS hour, COUNT(*) AS n, SUM(amount_halalas) AS h
        FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY hour ORDER BY hour`, TZ, since),
     q(`SELECT r.zone, COUNT(p.id) AS n, COALESCE(SUM(p.amount_halalas),0) AS h
@@ -168,7 +188,7 @@ async function analytics(env, range) {
     q(`SELECT CASE WHEN amount_halalas < 500 THEN 0 WHEN amount_halalas < 1000 THEN 1 WHEN amount_halalas < 2000 THEN 2
               WHEN amount_halalas < 5000 THEN 3 ELSE 4 END AS band, COUNT(*) AS n
        FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY band ORDER BY band`, since),
-    q(`SELECT COALESCE(card_scheme,'visa') AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS h, COALESCE(SUM(fee_halalas),0) AS fee
+    q(`SELECT CASE WHEN method = 'stc' THEN 'stc' ELSE COALESCE(card_scheme,'visa') END AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS h, COALESCE(SUM(fee_halalas),0) AS fee
        FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY scheme ORDER BY h DESC`, since),
   ]);
 
@@ -176,7 +196,7 @@ async function analytics(env, range) {
     const get = (s) => booked.find((b) => b.zone === z.id && b.status === s)?.n || 0;
     return { zone: z.id, name: z.name, total: z.booths.length, approved: get('approved'), pending: get('pending') };
   });
-  return json({ range: since ? 'today' : 'all', generatedAt: t, outcomes, hours, zones, top, occupancy, prices, schemes, schemeNames: SCHEMES });
+  return json({ range: since ? 'today' : 'all', generatedAt: t, outcomes, hours, zones, top, occupancy, prices, schemes, schemeNames: SCHEME_NAMES });
 }
 
 // ---------------- money: balances, bank details, transfers ----------------
@@ -188,27 +208,31 @@ async function checkPassword(env, rid, password) {
 
 async function balance(env, rid) {
   const p = await env.DB.prepare(
-    "SELECT COALESCE(SUM(amount_halalas),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee, COUNT(*) AS n FROM payments WHERE reservation_id = ? AND status = 'paid'")
+    "SELECT COALESCE(SUM(amount_halalas),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee, COUNT(*) AS n FROM payments WHERE reservation_id = ? AND status = 'paid' AND method != 'stc'")
+    .bind(rid).first();
+  const stc = await env.DB.prepare(
+    "SELECT COALESCE(SUM(amount_halalas),0) AS gross, COUNT(*) AS n FROM payments WHERE reservation_id = ? AND status = 'paid' AND method = 'stc'")
     .bind(rid).first();
   const o = await env.DB.prepare(
     `SELECT COALESCE(SUM(CASE WHEN status='sent' THEN amount_halalas END),0) AS sent,
             COALESCE(SUM(CASE WHEN status='requested' THEN amount_halalas END),0) AS requested FROM payouts WHERE reservation_id = ?`)
     .bind(rid).first();
   const net = p.gross - p.fee;
-  return { gross: p.gross, fee: p.fee, sales: p.n, net, sent: o.sent, requested: o.requested, available: Math.max(0, net - o.sent - o.requested) };
+  return { gross: p.gross, fee: p.fee, sales: p.n, net, sent: o.sent, requested: o.requested, available: Math.max(0, net - o.sent - o.requested),
+    stcGross: stc.gross, stcSales: stc.n };
 }
 
 async function money(env, r) {
   const st = await getSettings(env);
   const bal = await balance(env, r.id);
   const bySchemes = (await env.DB.prepare(
-    `SELECT COALESCE(card_scheme,'visa') AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS gross, COALESCE(SUM(fee_halalas),0) AS fee
+    `SELECT CASE WHEN method = 'stc' THEN 'stc' ELSE COALESCE(card_scheme,'visa') END AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS gross, COALESCE(SUM(fee_halalas),0) AS fee
      FROM payments WHERE reservation_id = ? AND status = 'paid' GROUP BY scheme ORDER BY gross DESC`).bind(r.id).all()).results;
   const bank = await env.DB.prepare('SELECT holder_name, iban_last4, updated_at FROM bank_accounts WHERE reservation_id = ?').bind(r.id).first();
   const payouts = (await env.DB.prepare(
     'SELECT id, amount_halalas, status, iban_last4, requested_at, processed_at, reference, note FROM payouts WHERE reservation_id = ? ORDER BY requested_at DESC LIMIT 20')
     .bind(r.id).all()).results;
-  return json({ balance: bal, bySchemes, schemes: SCHEMES, rates: st.rates, transfersOpen: st.transfersOpen, minPayout: st.minPayout,
+  return json({ balance: bal, bySchemes, schemes: SCHEME_NAMES, rates: st.rates, transfersOpen: st.transfersOpen, minPayout: st.minPayout,
     bank, payouts, bankEnabled: !!env.IBAN_KEY });
 }
 
@@ -264,6 +288,7 @@ async function saveSettings(request, env) {
     if (b.rates) await saveSetting(env, 'rates', validateRates(b.rates));
   } catch (e) { return json({ error: e.message }, 400); }
   if (typeof b.transfersOpen === 'boolean') await saveSetting(env, 'transfersOpen', b.transfersOpen);
+  if (typeof b.stcEnabled === 'boolean') await saveSetting(env, 'stcEnabled', b.stcEnabled);
   if (b.minPayout !== undefined) {
     const v = Math.round(Number(b.minPayout));
     if (!(v >= 100 && v <= 100000)) return json({ error: 'Smallest transfer must be between 1 and 1,000 SAR.' }, 400);
@@ -279,12 +304,17 @@ async function adminPayouts(env) {
      FROM payouts p JOIN reservations r ON r.id = p.reservation_id ORDER BY (p.status = 'requested') DESC, p.requested_at DESC LIMIT 500`).all()).results;
   const owed = (await env.DB.prepare(
     `SELECT r.id, r.zone, r.booth, r.name, r.item,
-        (SELECT COALESCE(SUM(amount_halalas - COALESCE(fee_halalas,0)),0) FROM payments WHERE reservation_id = r.id AND status='paid') AS net,
+        (SELECT COALESCE(SUM(amount_halalas - COALESCE(fee_halalas,0)),0) FROM payments WHERE reservation_id = r.id AND status='paid' AND method != 'stc') AS net,
+        (SELECT COALESCE(SUM(amount_halalas),0) FROM payments WHERE reservation_id = r.id AND status='paid' AND method = 'stc') AS stc,
         (SELECT COALESCE(SUM(amount_halalas),0) FROM payouts WHERE reservation_id = r.id AND status IN ('sent','requested')) AS out,
         (SELECT COUNT(*) FROM bank_accounts WHERE reservation_id = r.id) AS has_bank
      FROM reservations r WHERE r.status = 'approved'`).all()).results;
-  const fees = await env.DB.prepare("SELECT COALESCE(SUM(amount_halalas),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee FROM payments WHERE status='paid'").first();
-  return json({ payouts: rows, owed: owed.map((o) => ({ ...o, balance: Math.max(0, o.net - o.out) })), totals: fees, ...(await getSettings(env)), schemes: SCHEMES });
+  const fees = await env.DB.prepare(
+    "SELECT COALESCE(SUM(CASE WHEN method != 'stc' THEN amount_halalas END),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee, COALESCE(SUM(CASE WHEN method = 'stc' THEN amount_halalas END),0) AS stc FROM payments WHERE status='paid'").first();
+  const stcSales = (await env.DB.prepare(
+    `SELECT p.id, p.amount_halalas, p.paid_at, r.zone, r.booth, r.name, r.item FROM payments p JOIN reservations r ON r.id = p.reservation_id
+     WHERE p.method = 'stc' AND p.status = 'paid' ORDER BY p.paid_at DESC LIMIT 50`).all()).results;
+  return json({ payouts: rows, owed: owed.map((o) => ({ ...o, balance: Math.max(0, o.net - o.out) })), totals: fees, stcSales, ...(await getSettings(env)), schemes: SCHEMES });
 }
 
 async function exportPayouts(env) {
@@ -373,6 +403,31 @@ async function adminLogin(request, env) {
   const ok = safeEqual(await sha256(String(b.password || '')), await sha256(env.ADMIN_PASSWORD));
   if (!ok) return json({ error: 'Wrong password.' }, 401);
   return json({ ok: true }, 200, { 'Set-Cookie': await createSession(env, 'admin', null, 8) });
+}
+
+function parseAmount(raw) {
+  raw = String(raw ?? '').trim();
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(raw)) return { error: 'Enter a price like 5 or 12.50' };
+  const h = Math.round(parseFloat(raw) * 100);
+  if (h < 100 || h > MAX_SAR * 100) return { error: `Price must be between 1 and ${MAX_SAR} SAR.` };
+  return { h };
+}
+
+// STC Pay: the customer pays the seller's (parent's) STC account directly, outside this site.
+// The seller records it here after seeing the money arrive in their own STC app.
+async function logStc(request, env, r) {
+  if (r.status !== 'approved') return json({ error: 'Your booth must be approved first.' }, 403);
+  const st = await getSettings(env);
+  if (!st.stcEnabled || r.stc_allowed !== 1) return json({ error: 'STC Pay is switched off for this booth.' }, 403);
+  if (!(await rateLimit(env, `stc:${r.id}`, 60, 600))) return json({ error: 'Too many sales recorded at once. Slow down a little.' }, 429);
+  const b = await request.json().catch(() => ({}));
+  const a = parseAmount(b.amount);
+  if (a.error) return json({ error: a.error }, 400);
+  const id = randomToken(16), t = now();
+  await env.DB.prepare(
+    `INSERT INTO payments (id, reservation_id, amount_halalas, currency, status, created_at, expires_at, paid_at, card_scheme, fee_halalas, method)
+     VALUES (?,?,?, 'SAR', 'paid', ?,?,?, 'stc', 0, 'stc')`).bind(id, r.id, a.h, t, t, t).run();
+  return json({ ok: true, id, amountHalalas: a.h });
 }
 
 async function newPayment(request, env, r, origin) {

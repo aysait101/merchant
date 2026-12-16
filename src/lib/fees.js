@@ -12,6 +12,9 @@ export const SCHEMES = {
   gcc: 'GCC network card',
 };
 
+// Display names, including STC Pay sales that sellers record themselves (no fee, paid directly).
+export const SCHEME_NAMES = { ...SCHEMES, stc: 'STC Pay (paid directly)' };
+
 // pct: percent of the sale; fixed: halalas added; fixedUpTo: only add `fixed` when the sale is at or below this (halalas, null = always);
 // cap: maximum fee in halalas (null = no cap). vat: percent added on top of the fee (0 if HALA's price includes it).
 export const DEFAULT_RATES = {
@@ -29,6 +32,7 @@ export async function getSettings(env) {
   return {
     rates: { ...DEFAULT_RATES, ...(s.rates || {}) },
     transfersOpen: s.transfersOpen ?? false,
+    stcEnabled: s.stcEnabled ?? false,
     minPayout: s.minPayout ?? 1000, // 10 SAR
   };
 }

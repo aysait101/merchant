@@ -50,12 +50,18 @@ function render() {
     tr.querySelector('.i').textContent = r.item;
     tr.querySelector('.d').textContent = r.description || '';
     tr.querySelector('.m').textContent = `${sar(r.paid_halalas)} SAR`;
-    tr.querySelector('.c').textContent = `${r.paid_count} sale${r.paid_count === 1 ? '' : 's'}`;
+    tr.querySelector('.c').textContent = `${r.paid_count} sale${r.paid_count === 1 ? '' : 's'}${r.stc_halalas ? `, ${sar(r.stc_halalas)} by STC` : ''}`;
     const pill = tr.querySelector('.pill'); pill.className = `pill ${r.status}`; pill.textContent = STATUS[r.status];
     const act = tr.querySelector('.act');
     const add = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn sm ${cls}`; b.textContent = label; b.onclick = () => fn(b); act.append(b); };
     if (r.status === 'pending') add('Approve', 'ok', (b) => act_(b, r, 'approve'));
     if (r.status !== 'rejected') add('Reset password', 'ghost', () => reset(r));
+    if (r.status === 'approved') add(r.stc_allowed ? 'STC on' : 'STC off', r.stc_allowed ? 'ghost stc-toggle on' : 'ghost stc-toggle', async (b) => {
+      try {
+        await api(`/admin/reservations/${r.id}`, { method: 'POST', body: JSON.stringify({ action: r.stc_allowed ? 'stc-off' : 'stc-on' }) });
+        toast(`STC Pay ${r.stc_allowed ? 'switched off' : 'switched on'} for booth ${r.booth}.`); load();
+      } catch (e) { toast(e.message, 'bad'); }
+    });
     if (r.status !== 'rejected') add('Reject', 'danger', (b) => act_(b, r, 'reject'));
     return tr;
   }));

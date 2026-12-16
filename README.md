@@ -34,6 +34,10 @@ npm run dev                              # http://localhost:8787
 - D1 database **`little-merchant`** with the tables from `schema.sql` (its ID is in `wrangler.toml`).
 - Secrets live in Cloudflare (Worker → Settings → Variables and Secrets), never in this repo: `ADMIN_PASSWORD`, optional `EVENT_CODE`, and later `HALA_API_KEY` and `HALA_WEBHOOK_SECRET`.
 
+## STC Pay
+
+Organisers switch STC Pay on in Payouts, and can switch it off per booth on Bookings. Sellers then get an **STC Pay barcode** button: the customer scans the seller's own (or a parent's) STC Pay barcode and transfers the amount, and the seller taps **Money received** once their own STC app shows it. The money goes straight to that STC account, so STC sales have no card fee and are left out of transfers. Sellers can undo a mistaken STC sale for 10 minutes, and organisers can remove one at any time. Existing databases need `migrations/0003_stc_pay.sql`.
+
 ## Card fees and transfers
 
 - Fees are worked out when a sale is paid and stored with it (`payments.fee_halalas`), using the rates on the Payouts page. The defaults are HALA's published POS rates: mada 0.8% (max 160 SAR), GCC cards 2% (max 37.5 SAR), Visa and Mastercard 2.25% (+1 SAR on sales up to 250 SAR), Amex 2.5% + 1 SAR. **Check them against your HALA contract**, since online and payment-link rates can differ. If HALA's webhook reports the exact fee, map it in `src/lib/hala.js` and it is used instead.

@@ -36,6 +36,8 @@ function renderMoney() {
   $('#mFee').textContent = sar(b.fee);
   $('#mSent').textContent = sar(b.sent);
   $('#mReq').textContent = b.requested ? `${sar(b.requested)} SAR waiting to be sent` : '';
+  $('#stcNote').hidden = !b.stcSales;
+  $('#stcNote').textContent = `Also ${sar(b.stcGross)} SAR from ${b.stcSales} STC Pay sale${b.stcSales === 1 ? '' : 's'}, already in your STC account. It isn't part of transfers.`;
 
   const rows = $('#bdRows');
   if (!d.bySchemes.length) {
@@ -45,13 +47,14 @@ function renderMoney() {
       const tr = document.createElement('tr');
       const name = cell(tr, d.schemes[s.scheme] || s.scheme);
       const sub = document.createElement('span'); sub.className = 'sub rate-sub'; sub.textContent = `${s.n} sale${s.n === 1 ? '' : 's'}. ${rateText(d.rates[s.scheme])}`; name.append(sub);
-      cell(tr, s.n, 'num-cell sales-col'); cell(tr, sar(s.gross), 'num-cell'); cell(tr, rateText(d.rates[s.scheme]), 'rate-col');
+      if (s.scheme === 'stc') sub.textContent = `${s.n} sale${s.n === 1 ? '' : 's'}. No fee, paid to your STC account`;
+      cell(tr, s.n, 'num-cell sales-col'); cell(tr, sar(s.gross), 'num-cell'); cell(tr, s.scheme === 'stc' ? 'No fee, paid directly' : rateText(d.rates[s.scheme]), 'rate-col');
       cell(tr, '−' + sar(s.fee), 'num-cell'); cell(tr, sar(s.gross - s.fee), 'num-cell');
       return tr;
     }));
   }
   const foot = document.createElement('tr');
-  const th = document.createElement('th'); th.scope = 'row'; th.textContent = 'Total'; foot.append(th);
+  const th = document.createElement('th'); th.scope = 'row'; th.textContent = b.stcSales ? 'Total, card sales' : 'Total'; foot.append(th);
   cell(foot, b.sales, 'num-cell sales-col'); cell(foot, sar(b.gross), 'num-cell'); cell(foot, '', 'rate-col');
   cell(foot, '−' + sar(b.fee), 'num-cell'); cell(foot, sar(b.net), 'num-cell');
   $('#bdFoot').replaceChildren(foot);

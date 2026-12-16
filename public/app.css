@@ -371,6 +371,17 @@ details.data table{margin-top:8px}
 .rates .input{width:82px;min-height:38px;padding:6px 8px}
 .iban-full{font-variant-numeric:tabular-nums;letter-spacing:.04em;font-weight:600;user-select:all}
 
+/* STC Pay */
+.btn.stc{background:#4F008C;box-shadow:none}
+.btn.stc:hover{background:#3d006c;filter:none}
+.btn.stc-toggle.on{color:#4F008C;border-color:#CDB3E3;background:#F6EFFB}
+.stc-tag{background:#4F008C;color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:.9rem}
+.stc-mini{display:inline-block;background:#F0E6F7;color:#4F008C;border-radius:6px;padding:1px 6px;font:600 .72rem/1.4 var(--text);vertical-align:middle}
+.stc-steps{text-align:left;max-width:440px;margin:6px auto 4px;padding-left:22px;display:grid;gap:8px;color:var(--ink-2)}
+.stc-steps b{color:var(--ink)}
+.linkish{border:0;background:none;color:var(--magenta);font-weight:600;cursor:pointer;font-size:.85rem;padding:2px 4px}
+.history li .st{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+
 /* ---------- single message pages ---------- */
 body.solo{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--grad)}
 .solo-card{background:var(--surface);border-radius:var(--r-xl);padding:34px 28px;max-width:400px;width:100%;text-align:center;display:grid;gap:12px;justify-items:center;box-shadow:var(--shadow-pop)}

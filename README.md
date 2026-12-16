@@ -6,7 +6,7 @@ Booth booking and cashless payments for the market.
 - **`/booth.html`**: students log in with that username and password, type a price, and get a QR code. The customer scans it and pays on HALA's checkout page (Apple Pay, mada or card). The student's screen turns green once the payment is confirmed.
 - **`/admin.html`**: organisers approve or reject bookings and see how much each booth has taken.
 
-Runs free on **Cloudflare Pages + Pages Functions + D1** (SQLite).
+Runs free on **Cloudflare Workers (with static assets) + D1** (SQLite). Every push to `main` redeploys automatically through Cloudflare Workers Builds.
 
 ## How a payment works (and why it's safe)
 
@@ -21,21 +21,19 @@ Runs free on **Cloudflare Pages + Pages Functions + D1** (SQLite).
 npm install
 npm run db:local                         # create the local database
 echo "ADMIN_PASSWORD=pick-something" > .dev.vars
-npm run dev                              # http://localhost:8788
+npm run dev                              # http://localhost:8787
 ```
 `HALA_MODE = "mock"` (the default) replaces HALA's checkout with a fake test page, so you can try the whole flow: book a booth, approve it in /admin.html, log in at /booth.html, make a QR code, open it and press "Pay (test)".
 
-## Put it online (free)
+## Live setup (already done)
 
-1. Log in to Cloudflare: `npx wrangler login`
-2. Create the database: `npx wrangler d1 create little-merchant`, then paste the `database_id` it prints into `wrangler.toml`
-3. Create the tables: `npx wrangler d1 execute little-merchant --remote --file=schema.sql`
-4. Deploy: `npm run deploy` (or connect this GitHub repo in Cloudflare → Workers & Pages → Create → Pages → Connect to Git, with build output folder `public`)
-5. Set secrets: `npx wrangler pages secret put ADMIN_PASSWORD` (and `EVENT_CODE` if you only want students who have the code to book)
+- Worker **`merchant`** in Cloudflare, connected to this GitHub repo: pushing to `main` redeploys it.
+- D1 database **`little-merchant`** with the tables from `schema.sql` (its ID is in `wrangler.toml`).
+- Secrets live in Cloudflare (Worker → Settings → Variables and Secrets), never in this repo: `ADMIN_PASSWORD`, optional `EVENT_CODE`, and later `HALA_API_KEY` and `HALA_WEBHOOK_SECRET`.
 
 ## Connecting HALA (the placeholder)
 
-Everything specific to HALA is in **`functions/_lib/hala.js`**, marked `TODO(HALA)`. Ask HALA for:
+Everything specific to HALA is in **`src/lib/hala.js`**, marked `TODO(HALA)`. Ask HALA for:
 - the API base URL, an API key, and a webhook signing secret
 - the endpoint for creating a checkout or payment link, and its field names
 - the webhook payload format and signature header
@@ -45,4 +43,4 @@ Then fill in the TODOs, set the secrets `HALA_API_KEY` and `HALA_WEBHOOK_SECRET`
 
 ## Maps and zones
 
-Booth positions are stored as percentages in `public/zones.json`, with a copy in `functions/_lib/zones.js` that the server uses to validate bookings. Zones 3–5 are placeholders. To add one, put its picture in `public/maps/`, add the booth positions to both files, and give each zone its real name.
+Booth positions are stored as percentages in `public/zones.json`, with a copy in `src/lib/zones.js` that the server uses to validate bookings. Zones 3–5 are placeholders. To add one, put its picture in `public/maps/`, add the booth positions to both files, and give each zone its real name.

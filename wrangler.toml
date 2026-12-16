@@ -1,17 +1,24 @@
-name = "little-merchant"
-pages_build_output_dir = "public"
+name = "merchant"
+main = "src/worker.js"
 compatibility_date = "2026-01-01"
 
+# Static files (map, booth page, admin page). /api/* and /p/* always go to the code first.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/p/*"]
+
 [vars]
-# "mock" = built-in fake checkout for testing. Switch to "live" once functions/_lib/hala.js is filled in.
+# "mock" = built-in fake checkout for testing. Switch to "live" once src/lib/hala.js is filled in.
 HALA_MODE = "mock"
 HALA_API_BASE = "https://REPLACE-WITH-HALA-API-BASE"
 
-# Secrets (never put these in this file). Set them with:
-#   npx wrangler pages secret put ADMIN_PASSWORD
-#   npx wrangler pages secret put EVENT_CODE           (optional: required to reserve a booth)
-#   npx wrangler pages secret put HALA_API_KEY
-#   npx wrangler pages secret put HALA_WEBHOOK_SECRET
+# Secrets (never put these in this file). Set them in the Cloudflare dashboard
+# (Worker → Settings → Variables and Secrets → Add → type Secret) or with:
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put EVENT_CODE           (optional: required to reserve a booth)
+#   npx wrangler secret put HALA_API_KEY
+#   npx wrangler secret put HALA_WEBHOOK_SECRET
 
 [[d1_databases]]
 binding = "DB"

@@ -1,10 +1,10 @@
 // Single API router for /api/*
-import { ZONES } from '../_lib/zones.js';
+import { ZONES } from './lib/zones.js';
 import {
   now, json, randomToken, hashPassword, safeEqual, sha256, createSession, getSession,
   destroySession, rateLimit, clientIp, sameOrigin, cleanText,
-} from '../_lib/security.js';
-import { createPayment, verifyWebhook, fetchPaymentStatus } from '../_lib/hala.js';
+} from './lib/security.js';
+import { createPayment, verifyWebhook, fetchPaymentStatus } from './lib/hala.js';
 
 const MAX_SAR = 500;          // highest single sale allowed (change as needed)
 const PAYMENT_TTL = 15 * 60;  // a QR stays valid for 15 minutes

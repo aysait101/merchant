@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#7C1D16">
+  <meta name="theme-color" content="#3B1559">
   <title>Reserve a booth – Little Merchant</title>
   <meta name="description" content="Pick and reserve your booth for The Gathering J.W.A market.">
   <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -17,21 +17,25 @@
     <nav aria-label="Main"><a href="/" aria-current="page">Booth map</a><a href="/booth.html">My booth</a></nav>
   </div></header>
 
-  <main class="wrap" id="main">
-    <div class="page-head">
-      <div>
-        <h1>Choose your booth</h1>
-        <p>Pick a zone, then tap a green square to reserve it. Your booth is confirmed once the organisers approve it.</p>
+  <section class="hero">
+    <div class="hero-in">
+      <div class="page-head">
+        <div>
+          <h1>Choose your booth</h1>
+          <p>Pick a zone, then tap a white square to reserve it. Your booth is confirmed once the organisers approve it.</p>
+        </div>
+        <form class="search-pill" id="findForm" role="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <label class="sr-only" for="findInput">Find a booth by number</label>
+          <input id="findInput" inputmode="numeric" placeholder="Find a booth number" autocomplete="off">
+          <button class="btn">Find</button>
+        </form>
       </div>
-      <form class="find" id="findForm" role="search">
-        <label class="sr-only" for="findInput">Find a booth by number</label>
-        <input class="input" id="findInput" inputmode="numeric" placeholder="Booth number" autocomplete="off">
-        <button class="btn ghost">Find</button>
-      </form>
+      <div class="zone-switch" id="zones" role="tablist" aria-label="Zones"></div>
     </div>
+  </section>
 
-    <div class="zone-switch" id="zones" role="tablist" aria-label="Zones"></div>
-
+  <main class="wrap lift" id="main">
     <section class="panel map-panel" aria-labelledby="mapTitle">
       <h2 class="sr-only" id="mapTitle">Booth map</h2>
       <div class="map-tools">
@@ -46,18 +50,21 @@
       <div class="map-foot"><span id="updated">Loading booths…</span><span>Hover or focus a square to see its details.</span></div>
     </section>
 
-    <ol class="steps">
-      <li><h3>Reserve</h3><p>Choose a free booth and create the username and password for your stall.</p></li>
-      <li><h3>Get approved</h3><p>The organisers check each booking. Your booth turns grey on the map when it's confirmed.</p></li>
-      <li><h3>Sell with a QR code</h3><p>On the day, log in at My booth, type a price, and let customers scan to pay.</p></li>
-    </ol>
+    <section class="panel route" aria-labelledby="howTitle">
+      <h2 id="howTitle">How it works</h2>
+      <ol>
+        <li><h3>Reserve</h3><p>Choose a free booth and create the username and password for your stall.</p></li>
+        <li><h3>Get approved</h3><p>The organisers check each booking. Your square turns purple on the map when it's confirmed.</p></li>
+        <li><h3>Sell with a QR code</h3><p>On the day, open My booth, type a price, and let customers scan to pay.</p></li>
+      </ol>
+    </section>
   </main>
 
   <dialog id="book" aria-labelledby="bookTitle">
     <div class="book">
       <aside class="ticket" aria-hidden="true">
-        <div><div class="t-label">Booth</div><div class="t-booth" id="tBooth">0</div></div>
-        <div class="t-zone" id="tZone">Zone 1</div>
+        <div class="route-mini"><span id="tZone">Zone 1</span><i></i><span>Booth</span></div>
+        <div><div class="t-label">Your booth</div><div class="t-booth" id="tBooth">0</div></div>
         <span class="stamp" id="tStamp" hidden>Reserved</span>
         <dl>
           <div><dt>Seller</dt><dd id="tName">Your name</dd></div>

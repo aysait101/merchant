@@ -97,6 +97,7 @@ export async function onRequest(ctx) {
            FROM reservations r ORDER BY r.zone, r.booth`).all();
         return json({ reservations: rows.results });
       }
+      if (m === 'GET' && path === '/admin/analytics') return analytics(env, url.searchParams.get('range'));
       const act = path.match(/^\/admin\/reservations\/(\d+)$/);
       if (m === 'POST' && act) {
         const { action } = await request.json();
@@ -122,6 +123,37 @@ export async function onRequest(ctx) {
     console.error(e);
     return json({ error: 'Something went wrong. Please try again.' }, 500);
   }
+}
+
+// Organiser analysis. Times are grouped in Riyadh time (UTC+3, no daylight saving).
+const TZ = 3 * 3600;
+async function analytics(env, range) {
+  const t = now();
+  const since = range === 'today' ? Math.floor((t + TZ) / 86400) * 86400 - TZ : 0;
+  const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then((r) => r.results);
+
+  const [outcomes, hours, zones, top, booked, prices] = await Promise.all([
+    q(`SELECT CASE WHEN status='created' AND expires_at < ? THEN 'expired' ELSE status END AS s, COUNT(*) AS n, COALESCE(SUM(amount_halalas),0) AS h
+       FROM payments WHERE created_at >= ? GROUP BY s`, t, since),
+    q(`SELECT CAST(((paid_at + ?) % 86400) / 3600 AS INTEGER) AS hour, COUNT(*) AS n, SUM(amount_halalas) AS h
+       FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY hour ORDER BY hour`, TZ, since),
+    q(`SELECT r.zone, COUNT(p.id) AS n, COALESCE(SUM(p.amount_halalas),0) AS h
+       FROM payments p JOIN reservations r ON r.id = p.reservation_id
+       WHERE p.status='paid' AND p.paid_at >= ? GROUP BY r.zone ORDER BY r.zone`, since),
+    q(`SELECT r.zone, r.booth, r.name, r.item, COUNT(p.id) AS n, SUM(p.amount_halalas) AS h
+       FROM payments p JOIN reservations r ON r.id = p.reservation_id
+       WHERE p.status='paid' AND p.paid_at >= ? GROUP BY r.id ORDER BY h DESC LIMIT 10`, since),
+    q(`SELECT zone, status, COUNT(*) AS n FROM reservations WHERE status IN ('pending','approved') GROUP BY zone, status`),
+    q(`SELECT CASE WHEN amount_halalas < 500 THEN 0 WHEN amount_halalas < 1000 THEN 1 WHEN amount_halalas < 2000 THEN 2
+              WHEN amount_halalas < 5000 THEN 3 ELSE 4 END AS band, COUNT(*) AS n
+       FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY band ORDER BY band`, since),
+  ]);
+
+  const occupancy = ZONES.map((z) => {
+    const get = (s) => booked.find((b) => b.zone === z.id && b.status === s)?.n || 0;
+    return { zone: z.id, name: z.name, total: z.booths.length, approved: get('approved'), pending: get('pending') };
+  });
+  return json({ range: since ? 'today' : 'all', generatedAt: t, outcomes, hours, zones, top, occupancy, prices });
 }
 
 async function reserve(request, env) {

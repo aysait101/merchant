@@ -9,10 +9,11 @@ async function load() {
   try {
     me = await api('/me');
     $('#loading').hidden = true; $('#loginView').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false;
+    $('#sellerHead').hidden = false; $('#loginHead').hidden = true;
     render();
   } catch (e) {
     $('#loading').hidden = true;
-    if (e.status === 401) { $('#loginView').hidden = false; $('#dash').hidden = true; $('#logout').hidden = true; $('#l-user').focus(); }
+    if (e.status === 401) { $('#sellerHead').hidden = true; $('#loginHead').hidden = false; $('#loginView').hidden = false; $('#dash').hidden = true; $('#logout').hidden = true; $('#l-user').focus(); }
     else toast(e.message, 'bad');
   }
 }
@@ -34,7 +35,7 @@ function render() {
   if (!me.payments.length) {
     list.innerHTML = '<li class="empty" style="display:block">No sales yet. Each QR code you make shows up here.</li>';
   } else {
-    list.replaceChildren(...me.payments.slice(0, 20).map((p) => {
+    list.replaceChildren(...me.payments.slice(0, 10).map((p) => {
       const li = document.createElement('li');
       const st = p.status === 'created' && Date.now() / 1000 - p.created_at > 900 ? 'expired' : p.status;
       li.innerHTML = '<span class="t"></span><span class="a"></span><span></span>';

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#7C1D16">
+  <meta name="theme-color" content="#3B1559">
   <title>My booth – Little Merchant</title>
   <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
@@ -15,13 +15,26 @@
     <nav aria-label="Main"><a href="/">Booth map</a><a href="/booth.html" aria-current="page">My booth</a><button type="button" id="logout" hidden>Log out</button></nav>
   </div></header>
 
-  <main class="wrap">
+  <section class="hero">
+    <div class="hero-in">
+      <div class="seller-head" id="sellerHead" hidden>
+        <div class="seller-id">
+          <div class="chip-booth"><small id="zoneName">Zone</small><b id="boothNo">0</b></div>
+          <div><h1 id="itemName"></h1><p id="sellerName"></p></div>
+        </div>
+        <span class="pill" id="statusPill"></span>
+      </div>
+      <div id="loginHead"><h1>My booth</h1><p>Take payments at your stall with a QR code.</p></div>
+    </div>
+  </section>
+
+  <main class="wrap lift">
     <!-- loading -->
-    <p id="loading" class="muted" style="text-align:center;padding:60px 0">Opening your booth…</p>
+    <p id="loading" class="panel muted" style="text-align:center;padding:40px 0;max-width:440px;margin:0 auto">Opening your booth…</p>
 
     <!-- log in -->
     <section id="loginView" class="panel auth" hidden aria-labelledby="loginTitle">
-      <h1 id="loginTitle">Open your booth</h1>
+      <h2 id="loginTitle">Log in to your booth</h2>
       <p class="muted" style="margin-top:6px">Log in with the username and password you chose when you reserved.</p>
       <form id="loginForm" novalidate>
         <div class="field"><label for="l-user">Username</label>
@@ -37,15 +50,7 @@
 
     <!-- dashboard -->
     <section id="dash" hidden>
-      <div class="panel seller-head">
-        <div class="seller-id">
-          <div class="chip-booth"><small id="zoneName">Zone</small><b id="boothNo">0</b></div>
-          <div><h1 id="itemName" style="font-size:1.7rem"></h1><p class="muted" id="sellerName"></p></div>
-        </div>
-        <span class="pill" id="statusPill"></span>
-      </div>
-
-      <div class="notice" id="pendingNote" hidden style="margin-top:14px">
+      <div class="notice" id="pendingNote" hidden style="margin-bottom:16px">
         <div><b>Waiting for the organisers to approve your booth</b>You can take payments as soon as it's approved. This page checks automatically.</div>
       </div>
 

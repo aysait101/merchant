@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#7C1D16">
-  <title>Organisers – Little Merchant</title>
+  <meta name="theme-color" content="#3B1559">
+  <title>Bookings – Organisers – Little Merchant</title>
   <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
 </head>
@@ -16,12 +16,25 @@
     <nav aria-label="Main"><a href="/">Booth map</a><button type="button" id="logout" hidden>Log out</button></nav>
   </div></header>
 
-  <main class="wrap">
-    <p id="loading" class="muted" style="text-align:center;padding:60px 0">Loading…</p>
+  <section class="hero">
+    <div class="hero-in">
+      <div class="page-head">
+        <div>
+          <h1>Organisers</h1>
+          <p id="updated">Approve booths, reset passwords and see what each booth has taken.</p>
+        </div>
+        <nav class="tabs" aria-label="Organiser pages" id="orgTabs" hidden>
+          <a href="/admin.html" aria-current="page">Bookings</a><a href="/analysis.html">Analysis</a>
+        </nav>
+      </div>
+    </div>
+  </section>
+
+  <main class="wrap lift">
+    <p id="loading" class="panel muted" style="text-align:center;padding:40px 0;max-width:440px;margin:0 auto">Loading…</p>
 
     <section id="loginView" class="panel auth" hidden aria-labelledby="loginTitle">
-      <h1 id="loginTitle">Organisers</h1>
-      <p class="muted" style="margin-top:6px">Approve booths, reset passwords and see what each booth has taken.</p>
+      <h2 id="loginTitle">Organiser login</h2>
       <form id="loginForm" novalidate>
         <div class="field"><label for="a-pass">Admin password</label>
           <div class="input-wrap"><input class="input" id="a-pass" type="password" autocomplete="current-password" required>
@@ -32,12 +45,8 @@
     </section>
 
     <section id="dash" hidden>
-      <div class="page-head">
-        <div><h1>Booth bookings</h1><p id="updated">Updated just now.</p></div>
-        <button type="button" class="btn ghost" id="exportBtn">Download CSV</button>
-      </div>
       <div class="kpis">
-        <div class="panel kpi attn"><small>Waiting for approval</small><b id="kPending">0</b></div>
+        <div class="ticket-card kpi"><small>Waiting for approval</small><b id="kPending">0</b><div class="sub">Review these first</div></div>
         <div class="panel kpi"><small>Approved booths</small><b id="kApproved">0</b></div>
         <div class="panel kpi"><small>Booths still free</small><b id="kFree">0</b></div>
         <div class="panel kpi"><small>Money taken (SAR)</small><b id="kMoney">0.00</b></div>
@@ -45,8 +54,11 @@
 
       <div class="panel" style="margin-top:18px">
         <div class="toolbar">
-          <label class="sr-only" for="search">Search bookings</label>
-          <input class="input search" id="search" type="search" placeholder="Search name, item, username or booth">
+          <div class="search-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <label class="sr-only" for="search">Search bookings</label>
+            <input id="search" type="search" placeholder="Search name, item, username or booth">
+          </div>
           <div class="seg" id="statusSeg" role="group" aria-label="Filter by status">
             <button type="button" data-s="all" aria-pressed="true">All<em id="nAll"></em></button>
             <button type="button" data-s="pending" aria-pressed="false">Waiting<em id="nPending"></em></button>
@@ -55,6 +67,7 @@
           </div>
           <label class="sr-only" for="zoneSel">Zone</label>
           <select class="input" id="zoneSel"><option value="">All zones</option></select>
+          <button type="button" class="btn ghost sm" id="exportBtn">Download CSV</button>
         </div>
         <div class="table-wrap">
           <table>

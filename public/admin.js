@@ -8,11 +8,11 @@ async function load(quiet) {
   try {
     const d = await api('/admin/reservations');
     rows = d.reservations; updatedAt = Date.now();
-    $('#loading').hidden = true; $('#loginView').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false;
+    $('#loading').hidden = true; $('#loginView').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false; $('#orgTabs').hidden = false;
     render();
   } catch (e) {
     $('#loading').hidden = true;
-    if (e.status === 401) { $('#dash').hidden = true; $('#loginView').hidden = false; $('#logout').hidden = true; $('#a-pass').focus(); }
+    if (e.status === 401) { $('#orgTabs').hidden = true; $('#dash').hidden = true; $('#loginView').hidden = false; $('#logout').hidden = true; $('#a-pass').focus(); }
     else if (!quiet) toast(e.message, 'bad');
   }
 }
@@ -44,6 +44,7 @@ function render() {
       <td><span class="i"></span><span class="sub d"></span></td><td><span class="num m"></span><span class="sub c"></span></td><td><span class="pill"></span></td><td class="act"></td>`;
     tr.querySelector('.boothno').textContent = r.booth;
     tr.querySelector('.sub').textContent = `Zone ${r.zone}`;
+    tr.querySelector('.sub').style.display = 'inline';
     tr.querySelector('.n').textContent = r.name;
     tr.querySelector('.u').textContent = '@' + r.username;
     tr.querySelector('.i').textContent = r.item;

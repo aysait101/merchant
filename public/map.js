@@ -25,9 +25,10 @@ function renderZones() {
     const c = counts(z);
     const b = document.createElement('button');
     b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(z.id === current));
-    b.innerHTML = '<b></b><span></span>';
+    b.innerHTML = '<span class="zc" aria-hidden="true"></span><span><b></b><span class="s"></span></span>';
+    b.querySelector('.zc').textContent = z.image ? c.free : '–';
     b.querySelector('b').textContent = z.name;
-    b.querySelector('span').textContent = z.image ? `${c.free} of ${c.total} free` : 'Map coming soon';
+    b.querySelector('.s').textContent = z.image ? `${c.free} of ${c.total} free` : 'Map coming soon';
     b.onclick = () => { current = z.id; store.set('lm.zone', current); renderAll(); };
     return b;
   }));

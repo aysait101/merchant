@@ -24,9 +24,19 @@ export async function onRequest(ctx) {
     if (m === 'GET' && path === '/booths') {
       const rows = await env.DB.prepare(
         "SELECT zone, booth, status, item FROM reservations WHERE status IN ('pending','approved')").all();
-      return json({ booths: rows.results.map((r) => ({ ...r, item: r.status === 'approved' ? r.item : null })) });
+      return json({
+        booths: rows.results.map((r) => ({ ...r, item: r.status === 'approved' ? r.item : null })),
+        eventCodeRequired: !!env.EVENT_CODE,
+      });
     }
 
+    if (m === 'GET' && path === '/username') {
+      if (!(await rateLimit(env, `uname:${clientIp(request)}`, 60, 600))) return json({ error: 'Slow down a little.' }, 429);
+      const u = cleanText(url.searchParams.get('u'), 32).toLowerCase();
+      if (!/^[a-z0-9_.-]{3,32}$/.test(u)) return json({ valid: false, available: false });
+      const row = await env.DB.prepare("SELECT 1 FROM reservations WHERE username = ? AND status != 'rejected'").bind(u).first();
+      return json({ valid: true, available: !row });
+    }
     if (m === 'POST' && path === '/reserve') return reserve(request, env);
     if (m === 'POST' && path === '/login') return login(request, env);
     if (m === 'POST' && path === '/logout') return json({ ok: true }, 200, { 'Set-Cookie': await destroySession(request, env) });
@@ -59,6 +69,12 @@ export async function onRequest(ctx) {
         return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c });
       }
       if (m === 'POST' && path === '/payments') return newPayment(request, env, r, url.origin);
+      const cancel = path.match(/^\/payments\/([a-f0-9]{32})\/cancel$/);
+      if (m === 'POST' && cancel) {
+        await env.DB.prepare("UPDATE payments SET status = 'cancelled' WHERE id = ? AND reservation_id = ? AND status = 'created'")
+          .bind(cancel[1], r.id).run();
+        return json({ ok: true });
+      }
       if (m === 'GET' && path.startsWith('/payments/')) {
         const id = path.split('/')[2];
         const p = await env.DB.prepare('SELECT id, amount_halalas, status, expires_at, paid_at FROM payments WHERE id = ? AND reservation_id = ?')
@@ -76,13 +92,23 @@ export async function onRequest(ctx) {
       if (m === 'GET' && path === '/admin/reservations') {
         const rows = await env.DB.prepare(
           `SELECT r.id, r.zone, r.booth, r.name, r.item, r.description, r.username, r.status, r.created_at,
-             (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_halalas
+             (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_halalas,
+             (SELECT COUNT(*) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_count
            FROM reservations r ORDER BY r.zone, r.booth`).all();
         return json({ reservations: rows.results });
       }
       const act = path.match(/^\/admin\/reservations\/(\d+)$/);
       if (m === 'POST' && act) {
         const { action } = await request.json();
+        if (action === 'reset') {
+          // New temporary password, shown to the organiser once; old sessions are signed out.
+          const words = randomToken(5); // 10 hex chars
+          const temp = `${words.slice(0, 5)}-${words.slice(5)}`;
+          const { hash, salt } = await hashPassword(temp);
+          await env.DB.prepare('UPDATE reservations SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(hash, salt, Number(act[1])).run();
+          await env.DB.prepare('DELETE FROM sessions WHERE reservation_id = ?').bind(Number(act[1])).run();
+          return json({ ok: true, tempPassword: temp });
+        }
         if (!['approve', 'reject'].includes(action)) return json({ error: 'Unknown action' }, 400);
         await env.DB.prepare('UPDATE reservations SET status = ? WHERE id = ?')
           .bind(action === 'approve' ? 'approved' : 'rejected', Number(act[1])).run();

@@ -2,9 +2,9 @@
 
 Booth booking and cashless payments for the market.
 
-- **`/`**: map with 5 zones. Tap a green booth to open the booking form (name, item, what's on sale, username, password).
-- **`/booth.html`**: students log in with that username and password, type a price, and get a QR code. The customer scans it and pays on HALA's checkout page (Apple Pay, mada or card). The student's screen turns green once the payment is confirmed.
-- **`/admin.html`**: organisers approve or reject bookings and see how much each booth has taken.
+- **`/` Booth map**: zone switcher with free-booth counts, square booth markers on each floor plan (green free, amber waiting, grey taken), booth search, zoom, hover details, and a three-step booking (stall, login, check) with a live username check, password strength and a confirmation ticket.
+- **`/booth.html` My booth**: sellers log in, type a price on a keypad (or pick a quick amount), and show a QR code. The screen counts down the 15-minute expiry, keeps the phone awake, has a full-screen customer view and a cancel button, and chimes when the payment is confirmed. Totals and recent sales sit alongside.
+- **`/admin.html` Organisers**: counts of waiting, approved and free booths plus money taken; search and filters; approve, reject or reset a seller's password (a one-time temporary password is shown); download everything as CSV.
 
 Runs free on **Cloudflare Workers (with static assets) + D1** (SQLite). Every push to `main` redeploys automatically through Cloudflare Workers Builds.
 

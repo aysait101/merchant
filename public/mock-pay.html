@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>TEST checkout – Little Merchant</title>
+  <title>Test checkout – Little Merchant</title>
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <main class="center">
-    <div class="card" style="max-width:380px;text-align:center">
-      <p class="pill pending">TEST MODE — no real money</p>
-      <h2 id="what">Loading…</h2>
-      <div class="big-total" id="amt"></div>
-      <p class="hint">This fake page stands in for HALA's checkout (where Apple Pay appears) until the real gateway is connected.</p>
-      <button class="btn" id="pay" style="width:100%">Pay (test)</button>
-      <div class="msg" id="msg"></div>
-    </div>
+<body class="solo">
+  <main class="solo-card" id="card">
+    <span class="test-tag">Test mode: no real money</span>
+    <div class="solo-mark" aria-hidden="true"></div>
+    <h1 id="what" style="font-size:1.5rem">Loading…</h1>
+    <p class="num" id="amt" style="font-size:2.6rem;color:var(--ink)"></p>
+    <p id="booth"></p>
+    <button class="btn block" id="pay" hidden>Pay (test)</button>
+    <div class="help" id="msg" role="status"></div>
+    <p class="fine">This page stands in for HALA's checkout, where Apple Pay, mada and card will appear once payments are live.</p>
   </main>
   <script src="/mock-pay.js" type="module"></script>
 </body>

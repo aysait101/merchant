@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Little Merchant</title>
+  <title>Payment – Little Merchant</title>
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <main class="center">
-    <div class="card" style="max-width:380px;text-align:center">
-      <h2 id="title">Thank you!</h2>
-      <p id="body">Your payment is being confirmed. Show this screen to the seller — their screen turns green when it's received.</p>
-    </div>
+<body class="solo">
+  <main class="solo-card tone-ok" id="card">
+    <div class="solo-mark" aria-hidden="true"></div>
+    <h1 id="title" style="font-size:1.6rem">Thank you</h1>
+    <p id="body">Your payment is being confirmed. Show this screen to the seller. Their screen turns green when it arrives.</p>
+    <p class="fine">Little Merchant, The Gathering J.W.A</p>
   </main>
   <script src="/paid.js" type="module"></script>
 </body>

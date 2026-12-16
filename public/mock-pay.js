@@ -1,17 +1,25 @@
-const $ = (s) => document.querySelector(s);
+import { $, sar } from '/ui.js';
 const pid = new URLSearchParams(location.search).get('pid') || '';
-const info = await fetch('/api/public-payment/' + encodeURIComponent(pid)).then((r) => r.json());
-if (info.error) { $('#what').textContent = 'Payment not found'; $('#pay').hidden = true; }
-else {
-  $('#what').textContent = `${info.item} · Zone ${info.zone} Booth ${info.booth}`;
-  $('#amt').textContent = (info.amount_halalas / 100).toFixed(2) + ' SAR';
-  if (info.status === 'paid') { $('#pay').hidden = true; $('#msg').className = 'msg ok'; $('#msg').textContent = 'Already paid ✓'; }
+const info = await fetch('/api/public-payment/' + encodeURIComponent(pid)).then((r) => r.json()).catch(() => ({ error: 1 }));
+if (info.error) {
+  $('#what').textContent = 'Payment not found';
+  $('#booth').textContent = 'Ask the seller for a new code.';
+} else {
+  $('#what').textContent = info.item;
+  $('#amt').textContent = `${sar(info.amount_halalas)} SAR`;
+  $('#booth').textContent = `Booth ${info.booth}, Zone ${info.zone}`;
+  if (info.status === 'created') $('#pay').hidden = false;
+  else done(info.status === 'paid' ? 'Already paid. Nothing more to do.' : 'This code is no longer valid. Ask the seller for a new one.', info.status === 'paid');
+}
+function done(text, ok) {
+  $('#pay').hidden = true;
+  $('#card').classList.toggle('tone-ok', ok); $('#card').classList.toggle('tone-warn', !ok);
+  $('#msg').className = ok ? 'help ok' : 'help bad'; $('#msg').textContent = text;
 }
 $('#pay').onclick = async () => {
-  $('#pay').disabled = true;
+  $('#pay').disabled = true; $('#pay').textContent = 'Paying…';
   const r = await fetch('/api/mock/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid }) });
-  const d = await r.json();
-  $('#msg').className = r.ok ? 'msg ok' : 'msg err';
-  $('#msg').textContent = r.ok ? 'Paid ✓ Thank you!' : d.error;
-  if (r.ok) $('#pay').hidden = true; else $('#pay').disabled = false;
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) done('Paid. Show this screen to the seller.', true);
+  else { $('#pay').disabled = false; $('#pay').textContent = 'Pay (test)'; $('#msg').className = 'help bad'; $('#msg').textContent = d.error || 'Payment failed.'; }
 };

@@ -4,30 +4,77 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Little Merchant – Organisers</title>
+  <meta name="theme-color" content="#7C1D16">
+  <title>Organisers – Little Merchant</title>
+  <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="top"><h1>Little <span>Merchant</span> · Organisers</h1><nav><a href="/">Map</a></nav></header>
-  <main>
-    <section id="loginView" class="card" style="max-width:380px;margin:30px auto" hidden>
-      <form id="loginForm">
-        <label for="a-pass">Admin password</label>
-        <input id="a-pass" name="password" type="password" required autocomplete="current-password">
-        <div class="msg" id="loginMsg"></div>
-        <div class="row"><button class="btn">Log in</button></div>
+  <header class="bar"><div class="bar-in">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">LM</span>
+      <span><span class="brand-name">Little Merchant</span><span class="brand-sub">Organisers</span></span></a>
+    <nav aria-label="Main"><a href="/">Booth map</a><button type="button" id="logout" hidden>Log out</button></nav>
+  </div></header>
+
+  <main class="wrap">
+    <p id="loading" class="muted" style="text-align:center;padding:60px 0">Loading…</p>
+
+    <section id="loginView" class="panel auth" hidden aria-labelledby="loginTitle">
+      <h1 id="loginTitle">Organisers</h1>
+      <p class="muted" style="margin-top:6px">Approve booths, reset passwords and see what each booth has taken.</p>
+      <form id="loginForm" novalidate>
+        <div class="field"><label for="a-pass">Admin password</label>
+          <div class="input-wrap"><input class="input" id="a-pass" type="password" autocomplete="current-password" required>
+            <button type="button" class="reveal" id="reveal" aria-pressed="false">Show</button></div></div>
+        <div class="help bad" id="loginErr" role="alert"></div>
+        <button class="btn block" id="loginBtn" style="margin-top:18px">Log in</button>
       </form>
     </section>
-    <section id="dashView" class="card" hidden>
-      <h2 style="margin-top:0">Reservations</h2>
-      <div style="overflow-x:auto">
-        <table>
-          <thead><tr><th>Zone</th><th>Booth</th><th>Name</th><th>Item</th><th>Username</th><th>Paid</th><th>Status</th><th></th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
+
+    <section id="dash" hidden>
+      <div class="page-head">
+        <div><h1>Booth bookings</h1><p id="updated">Updated just now.</p></div>
+        <button type="button" class="btn ghost" id="exportBtn">Download CSV</button>
+      </div>
+      <div class="kpis">
+        <div class="panel kpi attn"><small>Waiting for approval</small><b id="kPending">0</b></div>
+        <div class="panel kpi"><small>Approved booths</small><b id="kApproved">0</b></div>
+        <div class="panel kpi"><small>Booths still free</small><b id="kFree">0</b></div>
+        <div class="panel kpi"><small>Money taken (SAR)</small><b id="kMoney">0.00</b></div>
+      </div>
+
+      <div class="panel" style="margin-top:18px">
+        <div class="toolbar">
+          <label class="sr-only" for="search">Search bookings</label>
+          <input class="input search" id="search" type="search" placeholder="Search name, item, username or booth">
+          <div class="seg" id="statusSeg" role="group" aria-label="Filter by status">
+            <button type="button" data-s="all" aria-pressed="true">All<em id="nAll"></em></button>
+            <button type="button" data-s="pending" aria-pressed="false">Waiting<em id="nPending"></em></button>
+            <button type="button" data-s="approved" aria-pressed="false">Approved<em id="nApproved"></em></button>
+            <button type="button" data-s="rejected" aria-pressed="false">Rejected<em id="nRejected"></em></button>
+          </div>
+          <label class="sr-only" for="zoneSel">Zone</label>
+          <select class="input" id="zoneSel"><option value="">All zones</option></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Booth</th><th scope="col">Seller</th><th scope="col">Selling</th><th scope="col">Sales</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
+
+  <dialog id="resetDlg" aria-labelledby="resetTitle">
+    <div class="dlg">
+      <h3 id="resetTitle">New password</h3>
+      <p class="muted" style="margin-top:8px" id="resetFor"></p>
+      <div class="temp" id="tempPw"></div>
+      <p class="fine" style="margin-top:10px">This is shown only once. Give it to the seller in person. They're logged out everywhere until they use it.</p>
+      <div class="dlg-actions"><button type="button" class="btn ghost" id="copyPw">Copy</button><button type="button" class="btn" id="closeReset">Done</button></div>
+    </div>
+  </dialog>
   <script src="/admin.js" type="module"></script>
 </body>
 </html>

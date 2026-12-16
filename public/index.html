@@ -3,53 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Little Merchant – Reserve your booth</title>
+  <meta name="theme-color" content="#7C1D16">
+  <title>Reserve a booth – Little Merchant</title>
+  <meta name="description" content="Pick and reserve your booth for The Gathering J.W.A market.">
+  <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Little <span>Merchant</span></h1>
-    <nav><a href="/booth.html">My booth</a></nav>
-  </header>
-  <main>
-    <div class="card">
-      <h2 style="margin-top:0">Pick your booth</h2>
-      <p style="margin-top:0;color:var(--muted)">Choose a zone, then tap a green booth number to reserve it.</p>
-      <div class="tabs" role="tablist" id="tabs"></div>
-      <div class="legend">
-        <span><i class="dot" style="background:var(--free)"></i>Free</span>
-        <span><i class="dot" style="background:var(--pending)"></i>Waiting for approval</span>
-        <span><i class="dot" style="background:var(--taken)"></i>Taken</span>
+  <a class="sr-only" href="#main">Skip to the map</a>
+  <header class="bar"><div class="bar-in">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">LM</span>
+      <span><span class="brand-name">Little Merchant</span><span class="brand-sub">The Gathering J.W.A</span></span></a>
+    <nav aria-label="Main"><a href="/" aria-current="page">Booth map</a><a href="/booth.html">My booth</a></nav>
+  </div></header>
+
+  <main class="wrap" id="main">
+    <div class="page-head">
+      <div>
+        <h1>Choose your booth</h1>
+        <p>Pick a zone, then tap a green square to reserve it. Your booth is confirmed once the organisers approve it.</p>
       </div>
-      <div class="map-wrap"><div class="map" id="map"></div></div>
+      <form class="find" id="findForm" role="search">
+        <label class="sr-only" for="findInput">Find a booth by number</label>
+        <input class="input" id="findInput" inputmode="numeric" placeholder="Booth number" autocomplete="off">
+        <button class="btn ghost">Find</button>
+      </form>
     </div>
+
+    <div class="zone-switch" id="zones" role="tablist" aria-label="Zones"></div>
+
+    <section class="panel map-panel" aria-labelledby="mapTitle">
+      <h2 class="sr-only" id="mapTitle">Booth map</h2>
+      <div class="map-tools">
+        <div class="legend" id="legend"></div>
+        <div class="zoom" aria-label="Zoom">
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <span class="lvl" id="zoomLvl" aria-live="polite">100%</span>
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+      <div class="map-scroll" id="mapScroll"><div class="map" id="map"></div></div>
+      <div class="map-foot"><span id="updated">Loading booths…</span><span>Hover or focus a square to see its details.</span></div>
+    </section>
+
+    <ol class="steps">
+      <li><h3>Reserve</h3><p>Choose a free booth and create the username and password for your stall.</p></li>
+      <li><h3>Get approved</h3><p>The organisers check each booking. Your booth turns grey on the map when it's confirmed.</p></li>
+      <li><h3>Sell with a QR code</h3><p>On the day, log in at My booth, type a price, and let customers scan to pay.</p></li>
+    </ol>
   </main>
 
-  <dialog id="reserve">
-    <form id="reserveForm" method="dialog">
-      <h2 id="reserveTitle">Reserve booth</h2>
-      <p class="hint" style="margin:0">Your username and password become your booth's login for taking payments.</p>
-      <label for="f-name">Your name</label>
-      <input id="f-name" name="name" required maxlength="80" autocomplete="name">
-      <label for="f-item">Item you're selling</label>
-      <input id="f-item" name="item" required maxlength="80" placeholder="e.g. Homemade cookies">
-      <label for="f-desc">What's on sale</label>
-      <textarea id="f-desc" name="description" rows="2" maxlength="300" placeholder="Flavours, sizes, anything customers should know"></textarea>
-      <label for="f-user">Username</label>
-      <input id="f-user" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" autocomplete="username">
-      <label for="f-pass">Password</label>
-      <input id="f-pass" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
-      <div class="hint">At least 8 characters. Keep it secret — it unlocks your booth's payments.</div>
-      <div id="eventCodeWrap">
-        <label for="f-code">Event code</label>
-        <input id="f-code" name="eventCode" maxlength="64" placeholder="Given by the organisers">
+  <dialog id="book" aria-labelledby="bookTitle">
+    <div class="book">
+      <aside class="ticket" aria-hidden="true">
+        <div><div class="t-label">Booth</div><div class="t-booth" id="tBooth">0</div></div>
+        <div class="t-zone" id="tZone">Zone 1</div>
+        <span class="stamp" id="tStamp" hidden>Reserved</span>
+        <dl>
+          <div><dt>Seller</dt><dd id="tName">Your name</dd></div>
+          <div><dt>Selling</dt><dd id="tItem">Your item</dd></div>
+          <div><dt>Username</dt><dd id="tUser">Not set yet</dd></div>
+        </dl>
+      </aside>
+      <div class="book-body">
+        <button class="x" type="button" id="closeBook" aria-label="Close">×</button>
+        <h2 id="bookTitle">Reserve booth</h2>
+        <ol class="progress" id="progress" aria-label="Progress">
+          <li data-step="1">Your stall</li><li data-step="2">Your login</li><li data-step="3">Check</li>
+        </ol>
+
+        <form id="step1" novalidate>
+          <div class="field"><label for="f-name">Your full name</label>
+            <input class="input" id="f-name" name="name" maxlength="80" autocomplete="name" required>
+            <div class="help" id="h-name">As the organisers know you, so they can approve you.</div></div>
+          <div class="field"><label for="f-item">What are you selling? <span class="counter" id="c-item">0/80</span></label>
+            <input class="input" id="f-item" name="item" maxlength="80" placeholder="Homemade cookies" required>
+            <div class="help" id="h-item">Customers see this on the map once you're approved.</div></div>
+          <div class="field"><label for="f-desc">More details <span class="opt">(optional)</span> <span class="counter" id="c-desc">0/300</span></label>
+            <textarea class="input" id="f-desc" name="description" rows="3" maxlength="300" placeholder="Flavours, sizes, prices"></textarea></div>
+          <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Continue</button></div>
+        </form>
+
+        <form id="step2" novalidate hidden>
+          <p class="muted">You'll use these on the day to open your booth and take payments. Choose something you'll remember.</p>
+          <div class="field"><label for="f-user">Username</label>
+            <input class="input" id="f-user" name="username" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            <div class="help" id="h-user">3–32 letters, numbers, dots, dashes or underscores.</div></div>
+          <div class="field"><label for="f-pass">Password</label>
+            <div class="input-wrap"><input class="input" id="f-pass" name="password" type="password" maxlength="128" autocomplete="new-password" required>
+              <button type="button" class="reveal" data-for="f-pass" aria-pressed="false">Show</button></div>
+            <div class="meter" id="meter" data-s="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="help" id="h-pass">At least 8 characters. Don't use a password from another account.</div></div>
+          <div class="field"><label for="f-pass2">Type the password again</label>
+            <input class="input" id="f-pass2" type="password" maxlength="128" autocomplete="new-password" required>
+            <div class="help" id="h-pass2"></div></div>
+          <div class="field" id="codeField" hidden><label for="f-code">Event code</label>
+            <input class="input" id="f-code" name="eventCode" maxlength="64" autocomplete="off">
+            <div class="help">Given to you by the organisers.</div></div>
+          <div class="dlg-actions"><button type="button" class="btn ghost" data-back="1">Back</button><button class="btn">Continue</button></div>
+        </form>
+
+        <form id="step3" novalidate hidden>
+          <p class="muted">Check your details before reserving.</p>
+          <dl class="review" id="review"></dl>
+          <label class="check"><input type="checkbox" id="agree" required>
+            <span>I'll run this booth myself and keep my password private.</span></label>
+          <div class="help bad" id="h-final" role="alert"></div>
+          <div class="dlg-actions"><button type="button" class="btn ghost" data-back="2">Back</button><button class="btn" id="reserveBtn">Reserve booth</button></div>
+        </form>
+
+        <div id="done" hidden>
+          <div class="notice ok"><div><b>Booth reserved</b>It's held for you while the organisers review it.</div></div>
+          <div class="done-box">
+            <p>Next time you visit, log in at <a href="/booth.html">My booth</a> with:</p>
+            <div class="cred"><span class="muted">Username</span><b id="doneUser"></b></div>
+            <p class="fine">Take a screenshot or write your username down. If you forget your password, the organisers can reset it for you.</p>
+          </div>
+          <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Back to map</button><a class="btn" href="/booth.html">Go to my booth</a></div>
+        </div>
       </div>
-      <div class="msg" id="reserveMsg" role="status"></div>
-      <div class="row">
-        <button type="button" class="btn secondary" id="cancelBtn">Cancel</button>
-        <button type="submit" class="btn" id="submitBtn">Reserve</button>
-      </div>
-    </form>
+    </div>
   </dialog>
   <script src="/map.js" type="module"></script>
 </body>

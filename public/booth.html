@@ -3,58 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Little Merchant – My booth</title>
+  <meta name="theme-color" content="#7C1D16">
+  <title>My booth – Little Merchant</title>
+  <link rel="preload" href="/fonts/baloo-bhaijaan-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Little <span>Merchant</span></h1>
-    <nav><a href="/">Map</a><a href="#" id="logout" hidden>Log out</a></nav>
-  </header>
-  <main>
-    <!-- login -->
-    <section id="loginView" class="card" style="max-width:420px;margin:30px auto" hidden>
-      <h2 style="margin-top:0">Booth login</h2>
-      <form id="loginForm">
-        <label for="l-user">Username</label>
-        <input id="l-user" name="username" required autocomplete="username">
-        <label for="l-pass">Password</label>
-        <input id="l-pass" name="password" type="password" required autocomplete="current-password">
-        <div class="msg" id="loginMsg" role="status"></div>
-        <div class="row"><button class="btn" type="submit">Log in</button></div>
+  <header class="bar"><div class="bar-in">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">LM</span>
+      <span><span class="brand-name">Little Merchant</span><span class="brand-sub">The Gathering J.W.A</span></span></a>
+    <nav aria-label="Main"><a href="/">Booth map</a><a href="/booth.html" aria-current="page">My booth</a><button type="button" id="logout" hidden>Log out</button></nav>
+  </div></header>
+
+  <main class="wrap">
+    <!-- loading -->
+    <p id="loading" class="muted" style="text-align:center;padding:60px 0">Opening your booth…</p>
+
+    <!-- log in -->
+    <section id="loginView" class="panel auth" hidden aria-labelledby="loginTitle">
+      <h1 id="loginTitle">Open your booth</h1>
+      <p class="muted" style="margin-top:6px">Log in with the username and password you chose when you reserved.</p>
+      <form id="loginForm" novalidate>
+        <div class="field"><label for="l-user">Username</label>
+          <input class="input" id="l-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+        <div class="field"><label for="l-pass">Password</label>
+          <div class="input-wrap"><input class="input" id="l-pass" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="reveal" id="revealLogin" aria-pressed="false">Show</button></div></div>
+        <div class="help bad" id="loginErr" role="alert"></div>
+        <button class="btn block" id="loginBtn" style="margin-top:18px">Log in</button>
       </form>
+      <p class="fine" style="margin-top:18px">Forgot your password? Ask the organisers' desk to reset it. Haven't got a booth yet? <a href="/">Reserve one on the map</a>.</p>
     </section>
 
     <!-- dashboard -->
-    <section id="dashView" hidden>
-      <div class="card" style="margin-bottom:18px">
-        <h2 style="margin:0" id="boothTitle"></h2>
-        <div id="boothSub" style="color:var(--muted)"></div>
-        <div id="pendingNote" class="msg err" hidden>Your booth is waiting for the organisers' approval. You can take payments once it's approved.</div>
+    <section id="dash" hidden>
+      <div class="panel seller-head">
+        <div class="seller-id">
+          <div class="chip-booth"><small id="zoneName">Zone</small><b id="boothNo">0</b></div>
+          <div><h1 id="itemName" style="font-size:1.7rem"></h1><p class="muted" id="sellerName"></p></div>
+        </div>
+        <span class="pill" id="statusPill"></span>
       </div>
-      <div class="grid2">
-        <div class="card">
-          <h3 style="margin-top:0">New sale</h3>
-          <form id="saleForm">
-            <label for="amount">Price (SAR)</label>
-            <input id="amount" name="amount" class="price" inputmode="decimal" placeholder="0.00" required pattern="\d{1,4}(\.\d{1,2})?">
-            <div class="msg" id="saleMsg" role="status"></div>
-            <div class="row"><button class="btn" id="saleBtn" type="submit">Make QR code</button></div>
-          </form>
-          <div id="qrBox" hidden>
-            <div class="status" id="payStatus">Waiting for payment…</div>
-            <div class="qr" id="qr"></div>
-            <p class="hint" style="text-align:center">Customer scans with their phone camera and pays with Apple Pay, mada or card. Code expires in 15 minutes.</p>
-            <div class="row" style="justify-content:center"><button class="btn secondary" id="newSale" type="button">New sale</button></div>
+
+      <div class="notice" id="pendingNote" hidden style="margin-top:14px">
+        <div><b>Waiting for the organisers to approve your booth</b>You can take payments as soon as it's approved. This page checks automatically.</div>
+      </div>
+
+      <div class="seller-grid">
+        <section class="panel sell" aria-labelledby="sellTitle">
+          <!-- keypad -->
+          <div id="keypadView">
+            <h2 id="sellTitle">New sale</h2>
+            <div class="amount empty" id="amountBox" aria-live="polite">
+              <span class="cur">SAR</span><span class="val" id="amountVal">0</span>
+            </div>
+            <div class="quick" id="quick" aria-label="Quick amounts">
+              <button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="15">15</button><button type="button" data-v="20">20</button><button type="button" data-v="25">25</button>
+            </div>
+            <div class="keys" id="keys">
+              <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+              <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+              <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+              <button type="button" aria-label="Decimal point">.</button><button type="button">0</button><button type="button" class="fn" data-k="back" aria-label="Delete last digit">Delete</button>
+            </div>
+            <div class="help bad" id="sellErr" role="alert"></div>
+            <div class="sell-actions">
+              <button type="button" class="btn ghost" id="clearBtn">Clear</button>
+              <button type="button" class="btn" id="qrBtn">Show QR code</button>
+            </div>
+            <p class="fine" style="margin-top:10px">You can also type the price on your keyboard and press Enter. Between 1 and 500 SAR.</p>
           </div>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0">Today</h3>
-          <div class="big-total" id="total">0.00 SAR</div>
-          <div id="count" style="color:var(--muted);margin-bottom:10px"></div>
-          <table><thead><tr><th>Time</th><th>Amount</th><th>Status</th></tr></thead><tbody id="history"></tbody></table>
+
+          <!-- customer QR -->
+          <div id="payView" class="pay-screen" hidden>
+            <p class="scan" id="payHeadline">Scan to pay</p>
+            <p class="big num" id="payAmount"></p>
+            <p class="what" id="payWhat"></p>
+            <div id="paidBadge" class="paid-badge" hidden aria-hidden="true">✓</div>
+            <div class="qr" id="qr" role="img" aria-label="Payment QR code"></div>
+            <p class="timer" id="timer" aria-live="off"></p>
+            <p class="fine" id="payHint">Point your phone camera at the code. Pay with Apple Pay, mada or card.</p>
+            <div class="pay-row" id="payActions">
+              <button type="button" class="btn ghost" id="presentBtn">Show to customer</button>
+              <button type="button" class="btn danger" id="cancelBtn">Cancel sale</button>
+            </div>
+            <div class="pay-row" id="afterActions" hidden>
+              <button type="button" class="btn" id="nextBtn">Next sale</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="side">
+          <div class="stats" aria-label="Today's totals">
+            <div><small>Money taken</small><b id="sTotal">0.00</b></div>
+            <div><small>Paid sales</small><b id="sCount">0</b></div>
+            <div><small>Average sale</small><b id="sAvg">0.00</b></div>
+          </div>
+          <section class="panel history" aria-labelledby="histTitle">
+            <h3 id="histTitle">Recent sales</h3>
+            <ul id="history"></ul>
+          </section>
         </div>
       </div>
+      <p class="fine page-foot" style="margin-top:18px">Amounts are in Saudi riyals. A sale only counts once the payment is confirmed.</p>
     </section>
   </main>
   <script src="/vendor/qrcode.js"></script>

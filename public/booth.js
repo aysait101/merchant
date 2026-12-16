@@ -165,9 +165,11 @@ function finish(status) {
 }
 $('#cancelBtn').onclick = async () => {
   if (!(await confirmBox({ title: 'Cancel this sale?', body: 'The QR code stops working straight away. Only cancel if the customer hasn\'t paid.', yes: 'Cancel sale', no: 'Keep waiting', danger: true }))) return;
-  await api(`/payments/${sale.id}/cancel`, { method: 'POST' }).catch(() => {});
-  const s = await api('/payments/' + sale.id).catch(() => null);
-  finish(s?.status === 'paid' ? 'paid' : 'cancelled');
+  try {
+    const s = await api(`/payments/${sale.id}/cancel`, { method: 'POST' });
+    finish(s.status === 'paid' ? 'paid' : 'cancelled');
+    if (s.status === 'paid') toast('The customer paid just before you cancelled, so the sale counts.');
+  } catch (e) { toast(e.message, 'bad'); }
 };
 $('#nextBtn').onclick = () => {
   sale = null; entry = ''; showEntry(); exitPresent();

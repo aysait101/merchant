@@ -4,7 +4,7 @@ import {
   now, json, randomToken, hashPassword, safeEqual, sha256, createSession, getSession,
   destroySession, rateLimit, clientIp, sameOrigin, cleanText,
 } from './lib/security.js';
-import { createPayment, verifyWebhook, fetchPaymentStatus } from './lib/hala.js';
+import { createPayment, cancelPayment, verifyWebhook, fetchPaymentStatus } from './lib/hala.js';
 
 const MAX_SAR = 500;          // highest single sale allowed (change as needed)
 const PAYMENT_TTL = 15 * 60;  // a QR stays valid for 15 minutes
@@ -71,9 +71,14 @@ export async function onRequest(ctx) {
       if (m === 'POST' && path === '/payments') return newPayment(request, env, r, url.origin);
       const cancel = path.match(/^\/payments\/([a-f0-9]{32})\/cancel$/);
       if (m === 'POST' && cancel) {
-        await env.DB.prepare("UPDATE payments SET status = 'cancelled' WHERE id = ? AND reservation_id = ? AND status = 'created'")
-          .bind(cancel[1], r.id).run();
-        return json({ ok: true });
+        const p = await env.DB.prepare('SELECT status, provider_ref FROM payments WHERE id = ? AND reservation_id = ?').bind(cancel[1], r.id).first();
+        if (!p) return json({ error: 'Not found' }, 404);
+        if (p.status === 'created') {
+          await env.DB.prepare("UPDATE payments SET status = 'cancelled' WHERE id = ? AND status = 'created'").bind(cancel[1]).run();
+          await cancelPayment(env, p.provider_ref).catch((e) => console.error('HALA cancel failed', e));
+        }
+        const now_ = await env.DB.prepare('SELECT status FROM payments WHERE id = ?').bind(cancel[1]).first();
+        return json({ ok: true, status: now_.status });
       }
       if (m === 'GET' && path.startsWith('/payments/')) {
         const id = path.split('/')[2];
@@ -230,7 +235,10 @@ async function newPayment(request, env, r, origin) {
   return json({ id, amountHalalas: halalas, payUrl: `${origin}/p/${id}`, expiresIn: PAYMENT_TTL });
 }
 
-async function markPaid(env, paymentId, amountHalalas, eventId) {
+// fromGateway: true only for a signed, HALA-confirmed webhook. Real money has moved then,
+// so a late payment on a cancelled code is still recorded (and shows in the seller's history)
+// rather than hidden. Everything else may only pay a code that is still open.
+async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = false) {
   if (eventId) {
     const dup = await env.DB.prepare('INSERT OR IGNORE INTO webhook_events (event_id, received_at) VALUES (?,?)')
       .bind(eventId, now()).run();
@@ -239,9 +247,11 @@ async function markPaid(env, paymentId, amountHalalas, eventId) {
   const p = await env.DB.prepare('SELECT amount_halalas, status FROM payments WHERE id = ?').bind(paymentId).first();
   if (!p) return 'unknown';
   if (amountHalalas !== undefined && amountHalalas !== p.amount_halalas) return 'amount-mismatch'; // never trust a different amount
-  await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created'")
-    .bind(now(), paymentId).run();
-  return 'ok';
+  if (p.status === 'paid') return 'already-paid';
+  const res = fromGateway
+    ? await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status IN ('created','cancelled')").bind(now(), paymentId).run()
+    : await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created' AND expires_at >= ?").bind(now(), paymentId, now()).run();
+  return res.meta.changes ? 'ok' : p.status === 'cancelled' ? 'cancelled' : 'closed';
 }
 
 async function webhook(request, env) {
@@ -251,7 +261,7 @@ async function webhook(request, env) {
     const p = await env.DB.prepare('SELECT provider_ref FROM payments WHERE id = ?').bind(ev.paymentId).first();
     const confirmed = p ? await fetchPaymentStatus(env, p.provider_ref) : null;
     if (confirmed && confirmed !== 'paid') return json({ ok: true, note: 'not confirmed by HALA' });
-    await markPaid(env, ev.paymentId, ev.amountHalalas, ev.eventId);
+    await markPaid(env, ev.paymentId, ev.amountHalalas, ev.eventId, true);
   } else {
     await env.DB.prepare("UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'created'").bind(ev.paymentId).run();
   }
@@ -262,8 +272,9 @@ async function webhook(request, env) {
 async function mockPay(request, env) {
   if ((env.HALA_MODE || 'mock') !== 'mock') return json({ error: 'Not found' }, 404);
   const { pid } = await request.json().catch(() => ({}));
-  const p = await env.DB.prepare('SELECT expires_at FROM payments WHERE id = ?').bind(String(pid || '')).first();
-  if (!p || p.expires_at < now()) return json({ error: 'Payment expired or not found' }, 400);
-  await markPaid(env, String(pid), undefined, null);
-  return json({ ok: true });
+  const result = await markPaid(env, String(pid || ''), undefined, null);
+  if (result === 'ok') return json({ ok: true });
+  const msg = { cancelled: 'The seller cancelled this sale. No money was taken.', 'already-paid': 'This sale is already paid.',
+    unknown: 'Payment not found.' }[result] || 'This code has expired. No money was taken.';
+  return json({ error: msg, status: result }, 409);
 }

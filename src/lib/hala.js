@@ -77,6 +77,15 @@ export async function verifyWebhook(env, request) {
   };
 }
 
+// Called when a seller presses "Cancel sale", so the customer can no longer pay on
+// HALA's checkout page if they still have it open.
+export async function cancelPayment(env, providerRef) {
+  if ((env.HALA_MODE || 'mock') === 'mock' || !providerRef) return;
+  // TODO(HALA): call HALA's "cancel / void / expire checkout session" endpoint for providerRef.
+  // If HALA has no such endpoint, a payment that still arrives is recorded as paid by the
+  // webhook (real money moved) and shows in the seller's sales list.
+}
+
 // Optional extra safety: ask HALA directly before trusting a webhook.
 export async function fetchPaymentStatus(env, providerRef) {
   if ((env.HALA_MODE || 'mock') === 'mock') return null;

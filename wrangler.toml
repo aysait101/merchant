@@ -16,4 +16,4 @@ HALA_API_BASE = "https://REPLACE-WITH-HALA-API-BASE"
 [[d1_databases]]
 binding = "DB"
 database_name = "little-merchant"
-database_id = "REPLACE-WITH-YOUR-D1-DATABASE-ID"
+database_id = "85adcab1-e5bd-4c4d-8e42-0b9cdc0a772c"

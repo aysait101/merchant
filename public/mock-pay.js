@@ -8,6 +8,7 @@ if (info.error) {
   $('#what').textContent = info.item;
   $('#amt').textContent = `${sar(info.amount_halalas)} SAR`;
   $('#booth').textContent = `Booth ${info.booth}, Zone ${info.zone}`;
+  window.feeKind = info.kind;
   if (info.status === 'created') { $('#pay').hidden = false; $('#cards').hidden = false; }
   else done(info.status === 'paid' ? 'Already paid. Nothing more to do.' : 'This code is no longer valid. Ask the seller for a new one.', info.status === 'paid');
 }
@@ -20,7 +21,10 @@ $('#pay').onclick = async () => {
   $('#pay').disabled = true; $('#pay').textContent = 'Paying…';
   const r = await fetch('/api/mock/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, scheme: document.querySelector('input[name=card]:checked')?.value }) });
   const d = await r.json().catch(() => ({}));
-  if (r.ok) done('Paid. Show this screen to the seller.', true);
+  if (r.ok && window.feeKind === 'booth_fee') {
+    done('Paid. Your booth is confirmed.', true);
+    const a = document.createElement('a'); a.className = 'btn block'; a.href = '/booth.html'; a.textContent = 'Go to my booth'; $('#card').append(a);
+  } else if (r.ok) done('Paid. Show this screen to the seller.', true);
   else if (r.status === 409) done(d.error, d.status === 'already-paid');
   else { $('#pay').disabled = false; $('#pay').textContent = 'Pay (test)'; $('#msg').className = 'help bad'; $('#msg').textContent = d.error || 'Payment failed.'; }
 };

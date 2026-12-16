@@ -10,6 +10,37 @@ import { seal, open, cleanIban, validIban } from './lib/vault.js';
 
 const MAX_SAR = 500;          // highest single sale allowed (change as needed)
 const PAYMENT_TTL = 15 * 60;  // a QR stays valid for 15 minutes
+const HOLD = 20 * 60;         // an unpaid booking holds its booth this long
+const FEE_TTL = 15 * 60;      // a booth-fee checkout link is valid this long
+
+// Free booths whose booking was never paid, once the hold has run out.
+async function releaseExpiredHolds(env) {
+  await env.DB.prepare(
+    `DELETE FROM reservations WHERE status = 'unpaid' AND hold_expires < ?
+       AND NOT EXISTS (SELECT 1 FROM booth_fees f WHERE f.reservation_id = reservations.id AND f.status = 'paid')`).bind(now()).run();
+  await env.DB.prepare('DELETE FROM sessions WHERE reservation_id IS NOT NULL AND reservation_id NOT IN (SELECT id FROM reservations)').run();
+  await env.DB.prepare("UPDATE booth_fees SET status = 'cancelled' WHERE status = 'created' AND reservation_id NOT IN (SELECT id FROM reservations)").run();
+}
+
+async function startFeeCheckout(env, r, origin) {
+  const st = await getSettings(env);
+  await env.DB.prepare("UPDATE booth_fees SET status = 'cancelled' WHERE reservation_id = ? AND status = 'created'").bind(r.id).run();
+  const id = randomToken(16);
+  const { providerRef, checkoutUrl } = await createPayment(env, {
+    paymentId: id, amountHalalas: st.boothFee, currency: 'SAR', origin,
+    description: `Little Merchant booth fee – Zone ${r.zone} Booth ${r.booth}`,
+  });
+  await env.DB.prepare(
+    `INSERT INTO booth_fees (id, reservation_id, amount_halalas, method, status, provider_ref, checkout_url, created_at, expires_at)
+     VALUES (?,?,?, 'online', 'created', ?,?,?,?)`).bind(id, r.id, st.boothFee, providerRef, checkoutUrl, now(), now() + FEE_TTL).run();
+  return { checkoutUrl, amountHalalas: st.boothFee };
+}
+
+async function feeOf(env, rid) {
+  return env.DB.prepare(
+    "SELECT method, status, amount_halalas, paid_at, note FROM booth_fees WHERE reservation_id = ? ORDER BY (status = 'paid') DESC, created_at DESC LIMIT 1")
+    .bind(rid).first();
+}
 
 const boothExists = (z, b) => ZONES.some((zone) => zone.id === z && zone.booths.some((x) => x.n === b));
 
@@ -24,11 +55,14 @@ export async function onRequest(ctx) {
   try {
     // ---------- public ----------
     if (m === 'GET' && path === '/booths') {
+      await releaseExpiredHolds(env);
       const rows = await env.DB.prepare(
-        "SELECT zone, booth, status, item FROM reservations WHERE status IN ('pending','approved')").all();
+        "SELECT zone, booth, status, item FROM reservations WHERE status IN ('unpaid','pending','approved')").all();
+      const st = await getSettings(env);
       return json({
-        booths: rows.results.map((r) => ({ ...r, item: r.status === 'approved' ? r.item : null })),
+        booths: rows.results.map((r) => ({ zone: r.zone, booth: r.booth, status: r.status === 'unpaid' ? 'pending' : r.status, item: r.status === 'approved' ? r.item : null })),
         eventCodeRequired: !!env.EVENT_CODE,
+        boothFee: st.boothFeeRequired ? st.boothFee : 0,
       });
     }
 
@@ -50,14 +84,18 @@ export async function onRequest(ctx) {
       const p = await env.DB.prepare(
         'SELECT p.status, p.amount_halalas, r.item, r.zone, r.booth FROM payments p JOIN reservations r ON r.id = p.reservation_id WHERE p.id = ?')
         .bind(path.split('/')[2]).first();
-      return p ? json(p) : json({ error: 'Not found' }, 404);
+      if (p) return json({ ...p, kind: 'sale' });
+      const f = await env.DB.prepare(
+        "SELECT f.status, f.amount_halalas, 'Booth fee' AS item, r.zone, r.booth FROM booth_fees f JOIN reservations r ON r.id = f.reservation_id WHERE f.id = ? AND f.method = 'online'")
+        .bind(path.split('/')[2]).first();
+      return f ? json({ ...f, status: f.status === 'created' ? 'created' : f.status, kind: 'booth_fee' }) : json({ error: 'Not found' }, 404);
     }
 
     // ---------- student (booth owner) ----------
     const s = await getSession(request, env);
-    if (path === '/me' || path.startsWith('/payments') || ['/money', '/bank', '/payouts'].includes(path)) {
+    if (path === '/me' || path.startsWith('/payments') || ['/money', '/bank', '/payouts', '/booth-fee'].includes(path)) {
       if (!s || s.kind !== 'student') return json({ error: 'Please log in' }, 401);
-      const r = await env.DB.prepare('SELECT id, zone, booth, name, item, description, username, status, stc_allowed FROM reservations WHERE id = ?')
+      const r = await env.DB.prepare('SELECT id, zone, booth, name, item, description, username, status, stc_allowed, hold_expires FROM reservations WHERE id = ?')
         .bind(s.reservation_id).first();
       if (!r) return json({ error: 'Please log in' }, 401);
 
@@ -69,10 +107,18 @@ export async function onRequest(ctx) {
           "SELECT COALESCE(SUM(amount_halalas),0) AS t, COUNT(*) AS c FROM payments WHERE reservation_id = ? AND status = 'paid'")
           .bind(r.id).first();
         const st = await getSettings(env);
-        return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c, stcEnabled: st.stcEnabled && r.stc_allowed === 1 });
+        return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c, stcEnabled: st.stcEnabled && r.stc_allowed === 1,
+          fee: await feeOf(env, r.id), boothFee: st.boothFee, now: now() });
       }
       if (m === 'POST' && path === '/payments') return newPayment(request, env, r, url.origin);
       if (m === 'POST' && path === '/payments/stc') return logStc(request, env, r);
+      if (m === 'POST' && path === '/booth-fee') {
+        if (r.status !== 'unpaid') return json({ error: 'Your booth fee is already settled.' }, 409);
+        if (r.hold_expires < now()) return json({ error: 'Your hold has run out and the booth was released. Reserve again from the map.' }, 409);
+        if (!(await rateLimit(env, `fee:${r.id}`, 10, 900))) return json({ error: 'Too many attempts. Wait a few minutes.' }, 429);
+        await env.DB.prepare('UPDATE reservations SET hold_expires = MAX(hold_expires, ?) WHERE id = ?').bind(now() + FEE_TTL + 120, r.id).run();
+        return json(await startFeeCheckout(env, r, url.origin));
+      }
       const undo = path.match(/^\/payments\/([a-f0-9]{32})\/undo$/);
       if (m === 'POST' && undo) {
         const res = await env.DB.prepare(
@@ -108,15 +154,24 @@ export async function onRequest(ctx) {
     if (m === 'POST' && path === '/admin/login') return adminLogin(request, env);
     if (path.startsWith('/admin/')) {
       if (!s || s.kind !== 'admin') return json({ error: 'Admin login required' }, 401);
+      if (m === 'POST' && path === '/admin/bookings') return adminBook(request, env);
       if (m === 'GET' && path === '/admin/reservations') {
+        await releaseExpiredHolds(env);
+        const st = await getSettings(env);
+        const feeTotals = await env.DB.prepare(
+          `SELECT COALESCE(SUM(CASE WHEN method='online' THEN amount_halalas END),0) AS online, COALESCE(SUM(CASE WHEN method='cash' THEN amount_halalas END),0) AS cash,
+                  COUNT(CASE WHEN note LIKE 'Paid after%' THEN 1 END) AS orphans FROM booth_fees WHERE status = 'paid'`).first();
         const rows = await env.DB.prepare(
           `SELECT r.id, r.zone, r.booth, r.name, r.item, r.description, r.username, r.status, r.created_at,
              (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_halalas,
              (SELECT COUNT(*) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid') AS paid_count,
              (SELECT COALESCE(SUM(amount_halalas),0) FROM payments p WHERE p.reservation_id = r.id AND p.status='paid' AND p.method='stc') AS stc_halalas,
-             r.stc_allowed
+             r.stc_allowed, r.hold_expires,
+             (SELECT method FROM booth_fees f WHERE f.reservation_id = r.id AND f.status = 'paid' LIMIT 1) AS fee_method,
+             (SELECT amount_halalas FROM booth_fees f WHERE f.reservation_id = r.id AND f.status = 'paid' LIMIT 1) AS fee_halalas,
+             (SELECT note FROM booth_fees f WHERE f.reservation_id = r.id AND f.status = 'paid' LIMIT 1) AS fee_note
            FROM reservations r ORDER BY r.zone, r.booth`).all();
-        return json({ reservations: rows.results });
+        return json({ reservations: rows.results, feeTotals, boothFee: st.boothFee, boothFeeRequired: st.boothFeeRequired, now: now() });
       }
       if (m === 'GET' && path === '/admin/analytics') return analytics(env, url.searchParams.get('range'));
       if (m === 'GET' && path === '/admin/settings') { const st = await getSettings(env); return json({ ...st, schemes: SCHEMES }); }
@@ -137,7 +192,8 @@ export async function onRequest(ctx) {
       }
       const act = path.match(/^\/admin\/reservations\/(\d+)$/);
       if (m === 'POST' && act) {
-        const { action } = await request.json();
+        const body = await request.json().catch(() => ({}));
+        const { action } = body;
         if (action === 'reset') {
           // New temporary password, shown to the organiser once; old sessions are signed out.
           const words = randomToken(5); // 10 hex chars
@@ -146,6 +202,22 @@ export async function onRequest(ctx) {
           await env.DB.prepare('UPDATE reservations SET pass_hash = ?, pass_salt = ? WHERE id = ?').bind(hash, salt, Number(act[1])).run();
           await env.DB.prepare('DELETE FROM sessions WHERE reservation_id = ?').bind(Number(act[1])).run();
           return json({ ok: true, tempPassword: temp });
+        }
+        if (action === 'cash' || action === 'waive') {
+          const st = await getSettings(env);
+          const note = cleanText(body.note, 120);
+          const rid = Number(act[1]);
+          const cur = await env.DB.prepare('SELECT status FROM reservations WHERE id = ?').bind(rid).first();
+          if (!cur || cur.status === 'rejected') return json({ error: 'Booking not found.' }, 404);
+          const paid = await env.DB.prepare("SELECT 1 FROM booth_fees WHERE reservation_id = ? AND status = 'paid'").bind(rid).first();
+          if (paid) return json({ error: 'This booth fee is already settled.' }, 409);
+          if (action === 'cash' && !note) return json({ error: 'Enter the receipt number or who took the cash.' }, 400);
+          await env.DB.prepare("UPDATE booth_fees SET status = 'cancelled' WHERE reservation_id = ? AND status = 'created'").bind(rid).run();
+          await env.DB.prepare(
+            `INSERT INTO booth_fees (id, reservation_id, amount_halalas, method, status, created_at, expires_at, paid_at, note) VALUES (?,?,?,?, 'paid', ?,?,?,?)`)
+            .bind(randomToken(16), rid, action === 'cash' ? st.boothFee : 0, action === 'cash' ? 'cash' : 'waived', now(), now(), now(), note || 'Waived by organisers').run();
+          await env.DB.prepare("UPDATE reservations SET status = 'approved', hold_expires = NULL WHERE id = ? AND status IN ('unpaid','pending')").bind(rid).run();
+          return json({ ok: true });
         }
         if (action === 'stc-on' || action === 'stc-off') {
           await env.DB.prepare('UPDATE reservations SET stc_allowed = ? WHERE id = ?').bind(action === 'stc-on' ? 1 : 0, Number(act[1])).run();
@@ -289,6 +361,12 @@ async function saveSettings(request, env) {
   } catch (e) { return json({ error: e.message }, 400); }
   if (typeof b.transfersOpen === 'boolean') await saveSetting(env, 'transfersOpen', b.transfersOpen);
   if (typeof b.stcEnabled === 'boolean') await saveSetting(env, 'stcEnabled', b.stcEnabled);
+  if (typeof b.boothFeeRequired === 'boolean') await saveSetting(env, 'boothFeeRequired', b.boothFeeRequired);
+  if (b.boothFee !== undefined) {
+    const v = Math.round(Number(b.boothFee));
+    if (!(v >= 0 && v <= 1000000)) return json({ error: 'Booth fee must be between 0 and 10,000 SAR.' }, 400);
+    await saveSetting(env, 'boothFee', v);
+  }
   if (b.minPayout !== undefined) {
     const v = Math.round(Number(b.minPayout));
     if (!(v >= 100 && v <= 100000)) return json({ error: 'Smallest transfer must be between 1 and 1,000 SAR.' }, 400);
@@ -353,6 +431,39 @@ async function processPayout(request, env, id) {
   return json({ error: 'Unknown action' }, 400);
 }
 
+// Organisers book a booth for someone who paid cash (or whose fee is waived).
+async function adminBook(request, env) {
+  await releaseExpiredHolds(env);
+  const b = await request.json().catch(() => ({}));
+  const zone = Number(b.zone), booth = Number(b.booth);
+  const name = cleanText(b.name, 80), item = cleanText(b.item, 80), description = cleanText(b.description, 300);
+  const username = cleanText(b.username, 32).toLowerCase(), note = cleanText(b.note, 120);
+  const pay = b.payment === 'waived' ? 'waived' : 'cash';
+  if (!boothExists(zone, booth)) return json({ error: 'That booth does not exist.' }, 400);
+  if (!name || !item) return json({ error: 'Name and item are required.' }, 400);
+  if (!/^[a-z0-9_.-]{3,32}$/.test(username)) return json({ error: 'Username: 3–32 letters, numbers, . _ -' }, 400);
+  if (pay === 'cash' && !note) return json({ error: 'Enter the receipt number or who took the cash.' }, 400);
+  const st = await getSettings(env);
+  const words = randomToken(5), temp = `${words.slice(0, 5)}-${words.slice(5)}`;
+  const { hash, salt } = await hashPassword(temp);
+  let rid;
+  try {
+    const res = await env.DB.prepare(
+      `INSERT INTO reservations (zone, booth, name, item, description, username, pass_hash, pass_salt, status, created_at)
+       VALUES (?,?,?,?,?,?,?,?, 'approved', ?)`).bind(zone, booth, name, item, description, username, hash, salt, now()).run();
+    rid = res.meta.last_row_id;
+  } catch (e) {
+    const msg = String(e.message || e);
+    if (msg.includes('username')) return json({ error: 'That username is taken.' }, 409);
+    if (msg.includes('UNIQUE')) return json({ error: 'That booth is already booked or being paid for.' }, 409);
+    throw e;
+  }
+  await env.DB.prepare(
+    `INSERT INTO booth_fees (id, reservation_id, amount_halalas, method, status, created_at, expires_at, paid_at, note) VALUES (?,?,?,?, 'paid', ?,?,?,?)`)
+    .bind(randomToken(16), rid, pay === 'cash' ? st.boothFee : 0, pay, now(), now(), now(), note || 'Waived by organisers').run();
+  return json({ ok: true, tempPassword: temp, username });
+}
+
 async function reserve(request, env) {
   if (!(await rateLimit(env, `reserve:${clientIp(request)}`, 5, 3600)))
     return json({ error: 'Too many attempts. Try again later.' }, 429);
@@ -368,19 +479,26 @@ async function reserve(request, env) {
   if (!/^[a-z0-9_.-]{3,32}$/.test(username)) return json({ error: 'Username: 3–32 letters, numbers, . _ -' }, 400);
   if (password.length < 8 || password.length > 128) return json({ error: 'Password must be at least 8 characters.' }, 400);
 
+  await releaseExpiredHolds(env);
+  const st = await getSettings(env);
+  const needsFee = st.boothFeeRequired && st.boothFee > 0;
   const { hash, salt } = await hashPassword(password);
+  let rid;
   try {
-    await env.DB.prepare(
-      `INSERT INTO reservations (zone, booth, name, item, description, username, pass_hash, pass_salt, status, created_at)
-       VALUES (?,?,?,?,?,?,?,?, 'pending', ?)`)
-      .bind(zone, booth, name, item, description, username, hash, salt, now()).run();
+    const res = await env.DB.prepare(
+      `INSERT INTO reservations (zone, booth, name, item, description, username, pass_hash, pass_salt, status, created_at, hold_expires)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(zone, booth, name, item, description, username, hash, salt, needsFee ? 'unpaid' : 'pending', now(), needsFee ? now() + HOLD : null).run();
+    rid = res.meta.last_row_id;
   } catch (e) {
     const msg = String(e.message || e);
     if (msg.includes('username')) return json({ error: 'That username is taken.' }, 409);
     if (msg.includes('UNIQUE')) return json({ error: 'Sorry, someone just reserved that booth.' }, 409);
     throw e;
   }
-  return json({ ok: true, message: 'Reserved! The organisers will approve your booth soon.' });
+  if (!needsFee) return json({ ok: true, message: 'Reserved! The organisers will approve your booth soon.' });
+  const fee = await startFeeCheckout(env, { id: rid, zone, booth }, new URL(request.url).origin);
+  return json({ ok: true, needsPayment: true, ...fee, holdMinutes: HOLD / 60 });
 }
 
 async function login(request, env) {
@@ -431,7 +549,7 @@ async function logStc(request, env, r) {
 }
 
 async function newPayment(request, env, r, origin) {
-  if (r.status !== 'approved') return json({ error: 'Your booth must be approved before you can take payments.' }, 403);
+  if (r.status !== 'approved') return json({ error: 'Your booth must be confirmed before you can take payments.' }, 403);
   if (!(await rateLimit(env, `pay:${r.id}`, 30, 600))) return json({ error: 'Too many payment requests. Slow down a little.' }, 429);
   const b = await request.json().catch(() => ({}));
   // Accept "12" or "12.50" only. Convert to integer halalas on the server.
@@ -462,7 +580,7 @@ async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = fa
     if (!dup.meta.changes) return 'duplicate';
   }
   const p = await env.DB.prepare('SELECT amount_halalas, status FROM payments WHERE id = ?').bind(paymentId).first();
-  if (!p) return 'unknown';
+  if (!p) return markFeePaid(env, paymentId, amountHalalas, fromGateway);
   if (amountHalalas !== undefined && amountHalalas !== p.amount_halalas) return 'amount-mismatch'; // never trust a different amount
   if (p.status === 'paid') return 'already-paid';
   const card = normaliseScheme(scheme);
@@ -471,6 +589,25 @@ async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = fa
     ? await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ?, card_scheme = ?, fee_halalas = ? WHERE id = ? AND status IN ('created','cancelled')").bind(now(), card, fee, paymentId).run()
     : await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ?, card_scheme = ?, fee_halalas = ? WHERE id = ? AND status = 'created' AND expires_at >= ?").bind(now(), card, fee, paymentId, now()).run();
   return res.meta.changes ? 'ok' : p.status === 'cancelled' ? 'cancelled' : 'closed';
+}
+
+async function markFeePaid(env, feeId, amountHalalas, fromGateway) {
+  const f = await env.DB.prepare('SELECT * FROM booth_fees WHERE id = ?').bind(feeId).first();
+  if (!f) return 'unknown';
+  if (f.status === 'paid') return 'already-paid';
+  if (amountHalalas !== undefined && amountHalalas !== f.amount_halalas) return 'amount-mismatch';
+  const res = fromGateway
+    ? await env.DB.prepare("UPDATE booth_fees SET status = 'paid', paid_at = ? WHERE id = ? AND status IN ('created','cancelled')").bind(now(), feeId).run()
+    : await env.DB.prepare("UPDATE booth_fees SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created' AND expires_at >= ?").bind(now(), feeId, now()).run();
+  if (!res.meta.changes) return f.status === 'cancelled' ? 'cancelled' : 'closed';
+  const r = await env.DB.prepare('SELECT status FROM reservations WHERE id = ?').bind(f.reservation_id).first();
+  if (!r) {
+    // Paid after the hold ran out and the booth was released: flag it so organisers refund it.
+    await env.DB.prepare("UPDATE booth_fees SET note = 'Paid after the hold ran out. Refund it.' WHERE id = ?").bind(feeId).run();
+  } else if (r.status === 'unpaid') {
+    await env.DB.prepare("UPDATE reservations SET status = 'approved', hold_expires = NULL WHERE id = ?").bind(f.reservation_id).run();
+  }
+  return 'ok';
 }
 
 async function webhook(request, env) {
@@ -483,6 +620,7 @@ async function webhook(request, env) {
     await markPaid(env, ev.paymentId, ev.amountHalalas, ev.eventId, true, ev.scheme, ev.feeHalalas);
   } else {
     await env.DB.prepare("UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'created'").bind(ev.paymentId).run();
+    await env.DB.prepare("UPDATE booth_fees SET status = 'cancelled' WHERE id = ? AND status = 'created'").bind(ev.paymentId).run();
   }
   return json({ ok: true });
 }

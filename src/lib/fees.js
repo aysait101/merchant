@@ -33,6 +33,8 @@ export async function getSettings(env) {
     rates: { ...DEFAULT_RATES, ...(s.rates || {}) },
     transfersOpen: s.transfersOpen ?? false,
     stcEnabled: s.stcEnabled ?? false,
+    boothFee: s.boothFee ?? 50000,          // 500 SAR
+    boothFeeRequired: s.boothFeeRequired ?? true,
     minPayout: s.minPayout ?? 1000, // 10 SAR
   };
 }

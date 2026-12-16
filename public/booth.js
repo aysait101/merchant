@@ -28,8 +28,28 @@ function render() {
   $('#sellerName').textContent = `${b.name}, @${b.username}`;
   const pill = $('#statusPill');
   pill.className = `pill ${b.status}`;
-  pill.textContent = approved ? 'Approved, ready to sell' : 'Waiting for approval';
+  const unpaid = b.status === 'unpaid';
+  pill.textContent = approved ? 'Confirmed, ready to sell' : unpaid ? 'Waiting for booth fee' : 'Waiting for approval';
   $('#pendingNote').hidden = approved;
+  const note = $('#pendingNote');
+  if (unpaid) {
+    const mins = Math.max(0, Math.round((b.hold_expires - me.now) / 60));
+    note.innerHTML = '<div><b></b><span></span><div style="margin-top:10px"><button type="button" class="btn" id="payFee"></button></div></div>';
+    note.querySelector('b').textContent = mins > 0 ? `Pay your booth fee to confirm booth ${b.booth}` : 'Your hold has run out';
+    note.querySelector('span').textContent = mins > 0
+      ? `Your booth is held for about ${mins} more minute${mins === 1 ? '' : 's'}. Paying in cash? Go to the organisers' desk before then.`
+      : 'The booth may already be free on the map again. Reserve again, or ask the organisers.';
+    const pb = note.querySelector('#payFee');
+    pb.textContent = `Pay ${sar(me.boothFee)} SAR now`;
+    pb.hidden = mins <= 0;
+    pb.onclick = async () => {
+      busy(pb, true, 'Opening payment…');
+      try { const r = await api('/booth-fee', { method: 'POST' }); location.href = r.checkoutUrl; }
+      catch (e) { toast(e.message, 'bad'); busy(pb, false); }
+    };
+  } else if (!approved) {
+    note.innerHTML = "<div><b>Waiting for the organisers to approve your booth</b>You can take payments as soon as it's approved. This page checks automatically.</div>";
+  }
   $('#qrBtn').disabled = !approved;
   $('#stcBtn').hidden = !me.stcEnabled; $('#stcBtn').disabled = !approved;
   $('#sTotal').textContent = sar(me.totalHalalas);
@@ -63,7 +83,7 @@ function render() {
     }));
   }
   clearTimeout(refreshTimer);
-  if (!approved) refreshTimer = setTimeout(async () => { try { me = await api('/me'); render(); if (me.booth.status === 'approved') toast('Your booth is approved. You can start selling.'); } catch {} }, 15000);
+  if (!approved) refreshTimer = setTimeout(async () => { try { me = await api('/me'); render(); if (me.booth.status === 'approved') toast('Your booth is confirmed. You can start selling.'); } catch {} }, 15000);
 }
 
 $('#loginForm').addEventListener('submit', async (e) => {

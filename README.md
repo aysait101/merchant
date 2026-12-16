@@ -34,6 +34,10 @@ npm run dev                              # http://localhost:8787
 - D1 database **`little-merchant`** with the tables from `schema.sql` (its ID is in `wrangler.toml`).
 - Secrets live in Cloudflare (Worker → Settings → Variables and Secrets), never in this repo: `ADMIN_PASSWORD`, optional `EVENT_CODE`, and later `HALA_API_KEY` and `HALA_WEBHOOK_SECRET`.
 
+## Booth fee
+
+Each booking costs a booth fee (500 SAR by default, set on the Bookings page). After filling in the booking form, the seller pays online, and the booth is held for 20 minutes while they do. Paying confirms the booth at once. If they don't pay, the booth goes back on the map. Sellers who pay cash go to the organisers' desk: organisers either press **Record cash** on an unpaid booking, or use **Add booking (cash)** to book a booth for them and get a one-time password to hand over. Fees can also be waived. Booth fees are organiser income, kept apart from sellers' sales and transfers. Existing databases need `migrations/0004_booth_fees.sql`.
+
 ## STC Pay
 
 Organisers switch STC Pay on in Payouts, and can switch it off per booth on Bookings. Sellers then get an **STC Pay barcode** button: the customer scans the seller's own (or a parent's) STC Pay barcode and transfers the amount, and the seller taps **Money received** once their own STC app shows it. The money goes straight to that STC account, so STC sales have no card fee and are left out of transfers. Sellers can undo a mistaken STC sale for 10 minutes, and organisers can remove one at any time. Existing databases need `migrations/0003_stc_pay.sql`.

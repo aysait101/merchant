@@ -113,6 +113,7 @@ textarea.input{resize:vertical;min-height:72px}
 .hero .pill.approved{background:rgba(255,255,255,.16);color:#fff}
 
 .notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r);background:var(--magenta-tint);color:#7E1550;border:1px solid #F3C3DA}
+.notice.bad{background:var(--bad-tint);color:var(--bad);border-color:#F1C4BF}
 .notice.ok{background:var(--ok-tint);color:#0B5E48;border-color:#BFE6D9}
 .notice b{display:block}
 

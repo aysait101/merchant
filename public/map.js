@@ -2,7 +2,7 @@ import { $, $$, api, toast, busy, timeAgo, confirmBox } from '/ui.js';
 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 let zones = [], taken = new Map(), current = store.get('lm.zone', 1), zoom = store.get('lm.zoom', 1);
-let selected = null, codeRequired = false, updatedAt = 0, step = 1;
+let selected = null, codeRequired = false, updatedAt = 0, step = 1, boothFee = 0;
 const LABEL = { free: 'Free', pending: 'Waiting for approval', approved: 'Taken' };
 
 /* ---------------- data ---------------- */
@@ -10,6 +10,8 @@ async function refresh() {
   const d = await api('/booths');
   taken = new Map(d.booths.map((b) => [`${b.zone}-${b.booth}`, b]));
   codeRequired = d.eventCodeRequired;
+  boothFee = d.boothFee || 0;
+  feeCopy();
   updatedAt = Date.now();
 }
 const stateOf = (z, n) => taken.get(`${z}-${n}`)?.status || 'free';
@@ -17,6 +19,21 @@ function counts(z) {
   const c = { free: 0, pending: 0, approved: 0, total: z.booths.length };
   for (const b of z.booths) c[stateOf(z.id, b.n)]++;
   return c;
+}
+
+function feeCopy() {
+  const fee = (boothFee / 100).toLocaleString('en-US', { minimumFractionDigits: boothFee % 100 ? 2 : 0 });
+  $('#heroLine').textContent = boothFee
+    ? `Pick a zone, then tap a white square to reserve it. Each booth costs ${fee} SAR, paid when you book.`
+    : 'Pick a zone, then tap a white square to reserve it.';
+  $('#step1Text').textContent = boothFee
+    ? `Choose a free booth, create the login for your stall, and pay the ${fee} SAR booth fee online or in cash at the organisers' desk.`
+    : 'Choose a free booth and create the username and password for your stall.';
+  $('#step2Text').textContent = boothFee
+    ? 'Paying the booth fee confirms your booth straight away. Your square turns purple on the map.'
+    : "The organisers check each booking. Your square turns purple on the map when it's confirmed.";
+  $('#step3Label').textContent = boothFee ? 'Check and pay' : 'Check';
+  $('#reserveBtn').textContent = boothFee ? `Reserve and pay ${fee} SAR` : 'Reserve booth';
 }
 
 /* ---------------- zone switcher + legend ---------------- */
@@ -120,7 +137,8 @@ function goStep(n) {
   step = n;
   ['step1', 'step2', 'step3'].forEach((id, i) => { $('#' + id).hidden = i + 1 !== n; });
   $('#done').hidden = n !== 4;
-  $('#progress').hidden = n === 4;
+  $('#payNow').hidden = n !== 5;
+  $('#progress').hidden = n >= 4;
   $$('#progress li').forEach((li) => {
     const s = Number(li.dataset.step);
     li.className = s < n ? 'done' : s === n ? 'now' : '';
@@ -146,7 +164,10 @@ function openBook(z, n) {
   dlg.showModal();
 }
 async function closeBook() {
-  if (step > 1 && step < 4 && (form.name || form.username)) {
+  if (step === 5) {
+    const ok = await confirmBox({ title: 'Leave without paying?', body: 'Your booth stays held for a short time. Log in at My booth to pay, or the booth goes back on the map.', yes: 'Leave', no: 'Pay now' });
+    if (!ok) return;
+  } else if (step > 1 && step < 4 && (form.name || form.username)) {
     const ok = await confirmBox({ title: 'Close without reserving?', body: 'The booth stays free. What you typed is kept until you leave this page.', yes: 'Close', no: 'Keep going' });
     if (!ok) return;
   }
@@ -235,7 +256,8 @@ $('#step2').addEventListener('submit', (e) => {
   if (codeRequired && !form.eventCode) { $('#f-code').setAttribute('aria-invalid', 'true'); return $('#f-code').focus(); }
   const z = zones.find((x) => x.id === selected.zone);
   const rows = [['Booth', `${selected.booth}, ${z.name}`, 0], ['Name', form.name, 1], ['Selling', form.item, 1],
-    ['Details', form.description || 'None', 1], ['Username', '@' + form.username, 2], ['Password', '•'.repeat(Math.min(form.password.length, 12)), 2]];
+    ['Details', form.description || 'None', 1], ['Username', '@' + form.username, 2], ['Password', '•'.repeat(Math.min(form.password.length, 12)), 2],
+    ...(boothFee ? [['Booth fee', `${(boothFee / 100).toFixed(2)} SAR, paid next`, 0]] : [])];
   $('#review').replaceChildren(...rows.flatMap(([k, v, s]) => {
     const dt = document.createElement('dt'); dt.textContent = k;
     const dd = document.createElement('dd'); dd.textContent = v;
@@ -254,11 +276,21 @@ $('#step3').addEventListener('submit', async (e) => {
   const btn = $('#reserveBtn');
   busy(btn, true, 'Reserving…');
   try {
-    await api('/reserve', { method: 'POST', body: JSON.stringify({ ...form, ...selected }) });
+    const res = await api('/reserve', { method: 'POST', body: JSON.stringify({ ...form, ...selected }) });
     $('#doneUser').textContent = '@' + form.username;
-    $('#tStamp').hidden = false;
-    $('#bookTitle').textContent = `Booth ${selected.booth} is yours`;
-    goStep(4);
+    if (res.needsPayment) {
+      $('#payUser').textContent = '@' + form.username;
+      $('#payFeeAmt').textContent = `${(res.amountHalalas / 100).toFixed(2)} SAR`;
+      $('#payFeeBtn').textContent = `Pay ${(res.amountHalalas / 100).toFixed(2)} SAR now`;
+      $('#payFeeBtn').href = res.checkoutUrl;
+      $('#holdMins').textContent = res.holdMinutes;
+      $('#bookTitle').textContent = `Booth ${selected.booth} is held for you`;
+      goStep(5);
+    } else {
+      $('#tStamp').hidden = false;
+      $('#bookTitle').textContent = `Booth ${selected.booth} is yours`;
+      goStep(4);
+    }
     for (const k of Object.keys(form)) form[k] = '';
     $$('#step1 .input, #step2 .input').forEach((i) => { i.value = ''; i.removeAttribute('aria-invalid'); });
     $('#meter').dataset.s = 0;

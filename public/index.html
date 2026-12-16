@@ -22,7 +22,7 @@
       <div class="page-head">
         <div>
           <h1>Choose your booth</h1>
-          <p>Pick a zone, then tap a white square to reserve it. Your booth is confirmed once the organisers approve it.</p>
+          <p id="heroLine">Pick a zone, then tap a white square to reserve it.</p>
         </div>
         <form class="search-pill" id="findForm" role="search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -53,8 +53,8 @@
     <section class="panel route" aria-labelledby="howTitle">
       <h2 id="howTitle">How it works</h2>
       <ol>
-        <li><h3>Reserve</h3><p>Choose a free booth and create the username and password for your stall.</p></li>
-        <li><h3>Get approved</h3><p>The organisers check each booking. Your square turns purple on the map when it's confirmed.</p></li>
+        <li><h3>Reserve</h3><p id="step1Text">Choose a free booth and create the username and password for your stall.</p></li>
+        <li><h3 id="step2Title">Get confirmed</h3><p id="step2Text">The organisers check each booking. Your square turns purple on the map when it's confirmed.</p></li>
         <li><h3>Sell with a QR code</h3><p>On the day, open My booth, type a price, and let customers scan to pay.</p></li>
       </ol>
     </section>
@@ -76,7 +76,7 @@
         <button class="x" type="button" id="closeBook" aria-label="Close">×</button>
         <h2 id="bookTitle">Reserve booth</h2>
         <ol class="progress" id="progress" aria-label="Progress">
-          <li data-step="1">Your stall</li><li data-step="2">Your login</li><li data-step="3">Check</li>
+          <li data-step="1">Your stall</li><li data-step="2">Your login</li><li data-step="3" id="step3Label">Check</li>
         </ol>
 
         <form id="step1" novalidate>
@@ -118,6 +118,14 @@
           <div class="help bad" id="h-final" role="alert"></div>
           <div class="dlg-actions"><button type="button" class="btn ghost" data-back="2">Back</button><button class="btn" id="reserveBtn">Reserve booth</button></div>
         </form>
+
+        <div id="payNow" hidden>
+          <div class="notice"><div><b>Your booth is held for <span id="holdMins">20</span> minutes</b>Pay the booth fee now to confirm it. If you don't, the booth goes back on the map.</div></div>
+          <div class="cred" style="margin-top:14px"><span class="muted">Booth fee</span><b class="num" id="payFeeAmt" style="font-size:1.4rem"></b></div>
+          <div class="cred" style="margin-top:8px"><span class="muted">Username</span><b id="payUser"></b></div>
+          <p class="fine" style="margin-top:10px">Pay by card, mada or Apple Pay. Paying cash instead? Go to the organisers' desk within the time and they'll confirm it. Lost this page? Log in at My booth to pay.</p>
+          <div class="dlg-actions"><a class="btn block" id="payFeeBtn" href="#">Pay booth fee</a></div>
+        </div>
 
         <div id="done" hidden>
           <div class="notice ok"><div><b>Booth reserved</b>It's held for you while the organisers review it.</div></div>

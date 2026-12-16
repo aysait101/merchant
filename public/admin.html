@@ -46,10 +46,24 @@
 
     <section id="dash" hidden>
       <div class="kpis">
-        <div class="ticket-card kpi"><small>Waiting for approval</small><b id="kPending">0</b><div class="sub">Review these first</div></div>
-        <div class="panel kpi"><small>Approved booths</small><b id="kApproved">0</b></div>
-        <div class="panel kpi"><small>Booths still free</small><b id="kFree">0</b></div>
-        <div class="panel kpi"><small>Money taken (SAR)</small><b id="kMoney">0.00</b></div>
+        <div class="ticket-card kpi"><small>Not confirmed yet</small><b id="kPending">0</b><div class="sub" id="kPendingSub">Unpaid or waiting for approval</div></div>
+        <div class="panel kpi"><small>Confirmed booths</small><b id="kApproved">0</b><span class="fine" id="kFree"></span></div>
+        <div class="panel kpi"><small>Booth fees collected (SAR)</small><b id="kFees">0.00</b><span class="fine" id="kFeesSub"></span></div>
+        <div class="panel kpi"><small>Money taken at booths (SAR)</small><b id="kMoney">0.00</b></div>
+      </div>
+      <div class="notice bad" id="orphanNote" hidden style="margin-top:14px"></div>
+
+      <div class="panel card" style="margin-top:18px;display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between">
+        <div>
+          <h2 style="font-size:1.2rem">Booth fee</h2>
+          <p class="lede">Paid online when booking, or in cash at your desk. Paying confirms the booth.</p>
+        </div>
+        <label class="switch"><input type="checkbox" id="feeSwitch" role="switch"><span id="feeLabel">Booth fee required</span></label>
+        <div style="display:flex;gap:8px;align-items:flex-end">
+          <div class="field" style="margin:0"><label for="feeAmt">Fee (SAR)</label><input class="input" id="feeAmt" inputmode="decimal" style="width:120px"></div>
+          <button type="button" class="btn sm" id="saveFee">Save</button>
+        </div>
+        <button type="button" class="btn" id="addBookingBtn">Add booking (cash)</button>
       </div>
 
       <div class="panel" style="margin-top:18px">
@@ -62,7 +76,7 @@
           <div class="seg" id="statusSeg" role="group" aria-label="Filter by status">
             <button type="button" data-s="all" aria-pressed="true">All<em id="nAll"></em></button>
             <button type="button" data-s="pending" aria-pressed="false">Waiting<em id="nPending"></em></button>
-            <button type="button" data-s="approved" aria-pressed="false">Approved<em id="nApproved"></em></button>
+            <button type="button" data-s="approved" aria-pressed="false">Confirmed<em id="nApproved"></em></button>
             <button type="button" data-s="rejected" aria-pressed="false">Rejected<em id="nRejected"></em></button>
           </div>
           <label class="sr-only" for="zoneSel">Zone</label>
@@ -71,13 +85,57 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Booth</th><th scope="col">Seller</th><th scope="col">Selling</th><th scope="col">Sales</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Booth</th><th scope="col">Seller</th><th scope="col">Selling</th><th scope="col">Sales</th><th scope="col">Status and fee</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
       </div>
     </section>
   </main>
+
+  <dialog id="cashDlg" aria-labelledby="cashTitle">
+    <form class="dlg" id="cashForm" novalidate>
+      <h3 id="cashTitle">Booth fee paid in cash</h3>
+      <p class="muted" style="margin-top:6px" id="cashFor"></p>
+      <fieldset style="border:0;padding:0;margin:14px 0 0">
+        <label class="check" style="margin-top:4px"><input type="radio" name="cashKind" value="cash" checked><span>Paid in cash: <b id="cashAmt"></b></span></label>
+        <label class="check" style="margin-top:6px"><input type="radio" name="cashKind" value="waive"><span>No fee (waived)</span></label>
+      </fieldset>
+      <div class="field"><label for="cashNote">Receipt number or who took the cash</label>
+        <input class="input" id="cashNote" maxlength="120" placeholder="Receipt 0042, taken by Ms Sara"></div>
+      <div class="help bad" id="cashErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="cashBtn">Confirm booth</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="addDlg" aria-labelledby="addTitle">
+    <form class="dlg" id="addForm" novalidate style="width:520px">
+      <h3 id="addTitle">Add a booking</h3>
+      <p class="muted" style="margin-top:6px">For sellers who pay the booth fee in cash. The booth is confirmed straight away, and you get a password to give them.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+        <div class="field"><label for="ad-zone">Zone</label><select class="input" id="ad-zone"></select></div>
+        <div class="field"><label for="ad-booth">Booth</label><select class="input" id="ad-booth"></select></div>
+      </div>
+      <div class="field"><label for="ad-name">Seller's full name</label><input class="input" id="ad-name" maxlength="80"></div>
+      <div class="field"><label for="ad-item">What they're selling</label><input class="input" id="ad-item" maxlength="80"></div>
+      <div class="field"><label for="ad-user">Username for them</label><input class="input" id="ad-user" maxlength="32" autocapitalize="none" spellcheck="false"></div>
+      <fieldset style="border:0;padding:0;margin:14px 0 0">
+        <label class="check" style="margin-top:4px"><input type="radio" name="adPay" value="cash" checked><span>Paid in cash: <b id="adAmt"></b></span></label>
+        <label class="check" style="margin-top:6px"><input type="radio" name="adPay" value="waived"><span>No fee (waived)</span></label>
+      </fieldset>
+      <div class="field"><label for="ad-note">Receipt number or who took the cash</label><input class="input" id="ad-note" maxlength="120"></div>
+      <div class="help bad" id="addErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="addBtn">Add booking</button></div>
+    </form>
+    <div class="dlg" id="addDone" hidden style="width:520px">
+      <h3>Booking added</h3>
+      <p class="muted" style="margin-top:6px" id="addDoneFor"></p>
+      <div class="cred" style="margin-top:14px"><span class="muted">Username</span><b id="addDoneUser"></b></div>
+      <div class="temp" id="addDonePw"></div>
+      <p class="fine" style="margin-top:10px">Shown only once. Give it to the seller in person. They log in at My booth.</p>
+      <div class="dlg-actions"><button type="button" class="btn" data-close>Done</button></div>
+    </div>
+  </dialog>
 
   <dialog id="resetDlg" aria-labelledby="resetTitle">
     <div class="dlg">

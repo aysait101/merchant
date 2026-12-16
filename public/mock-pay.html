@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>TEST checkout – Little Merchant</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="center">
+    <div class="card" style="max-width:380px;text-align:center">
+      <p class="pill pending">TEST MODE — no real money</p>
+      <h2 id="what">Loading…</h2>
+      <div class="big-total" id="amt"></div>
+      <p class="hint">This fake page stands in for HALA's checkout (where Apple Pay appears) until the real gateway is connected.</p>
+      <button class="btn" id="pay" style="width:100%">Pay (test)</button>
+      <div class="msg" id="msg"></div>
+    </div>
+  </main>
+  <script src="/mock-pay.js" type="module"></script>
+</body>
+</html>

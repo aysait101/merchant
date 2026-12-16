@@ -1,0 +1,10 @@
+{
+  "name": "little-merchant",
+  "private": true,
+  "scripts": {
+    "db:local": "wrangler d1 execute little-merchant --local --file=schema.sql",
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Little Merchant – My booth</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Little <span>Merchant</span></h1>
+    <nav><a href="/">Map</a><a href="#" id="logout" hidden>Log out</a></nav>
+  </header>
+  <main>
+    <!-- login -->
+    <section id="loginView" class="card" style="max-width:420px;margin:30px auto" hidden>
+      <h2 style="margin-top:0">Booth login</h2>
+      <form id="loginForm">
+        <label for="l-user">Username</label>
+        <input id="l-user" name="username" required autocomplete="username">
+        <label for="l-pass">Password</label>
+        <input id="l-pass" name="password" type="password" required autocomplete="current-password">
+        <div class="msg" id="loginMsg" role="status"></div>
+        <div class="row"><button class="btn" type="submit">Log in</button></div>
+      </form>
+    </section>
+
+    <!-- dashboard -->
+    <section id="dashView" hidden>
+      <div class="card" style="margin-bottom:18px">
+        <h2 style="margin:0" id="boothTitle"></h2>
+        <div id="boothSub" style="color:var(--muted)"></div>
+        <div id="pendingNote" class="msg err" hidden>Your booth is waiting for the organisers' approval. You can take payments once it's approved.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin-top:0">New sale</h3>
+          <form id="saleForm">
+            <label for="amount">Price (SAR)</label>
+            <input id="amount" name="amount" class="price" inputmode="decimal" placeholder="0.00" required pattern="\d{1,4}(\.\d{1,2})?">
+            <div class="msg" id="saleMsg" role="status"></div>
+            <div class="row"><button class="btn" id="saleBtn" type="submit">Make QR code</button></div>
+          </form>
+          <div id="qrBox" hidden>
+            <div class="status" id="payStatus">Waiting for payment…</div>
+            <div class="qr" id="qr"></div>
+            <p class="hint" style="text-align:center">Customer scans with their phone camera and pays with Apple Pay, mada or card. Code expires in 15 minutes.</p>
+            <div class="row" style="justify-content:center"><button class="btn secondary" id="newSale" type="button">New sale</button></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Today</h3>
+          <div class="big-total" id="total">0.00 SAR</div>
+          <div id="count" style="color:var(--muted);margin-bottom:10px"></div>
+          <table><thead><tr><th>Time</th><th>Amount</th><th>Status</th></tr></thead><tbody id="history"></tbody></table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/vendor/qrcode.js"></script>
+  <script src="/booth.js" type="module"></script>
+</body>
+</html>

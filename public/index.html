@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Little Merchant – Reserve your booth</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Little <span>Merchant</span></h1>
+    <nav><a href="/booth.html">My booth</a></nav>
+  </header>
+  <main>
+    <div class="card">
+      <h2 style="margin-top:0">Pick your booth</h2>
+      <p style="margin-top:0;color:var(--muted)">Choose a zone, then tap a green booth number to reserve it.</p>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--free)"></i>Free</span>
+        <span><i class="dot" style="background:var(--pending)"></i>Waiting for approval</span>
+        <span><i class="dot" style="background:var(--taken)"></i>Taken</span>
+      </div>
+      <div class="map-wrap"><div class="map" id="map"></div></div>
+    </div>
+  </main>
+
+  <dialog id="reserve">
+    <form id="reserveForm" method="dialog">
+      <h2 id="reserveTitle">Reserve booth</h2>
+      <p class="hint" style="margin:0">Your username and password become your booth's login for taking payments.</p>
+      <label for="f-name">Your name</label>
+      <input id="f-name" name="name" required maxlength="80" autocomplete="name">
+      <label for="f-item">Item you're selling</label>
+      <input id="f-item" name="item" required maxlength="80" placeholder="e.g. Homemade cookies">
+      <label for="f-desc">What's on sale</label>
+      <textarea id="f-desc" name="description" rows="2" maxlength="300" placeholder="Flavours, sizes, anything customers should know"></textarea>
+      <label for="f-user">Username</label>
+      <input id="f-user" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" autocomplete="username">
+      <label for="f-pass">Password</label>
+      <input id="f-pass" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+      <div class="hint">At least 8 characters. Keep it secret — it unlocks your booth's payments.</div>
+      <div id="eventCodeWrap">
+        <label for="f-code">Event code</label>
+        <input id="f-code" name="eventCode" maxlength="64" placeholder="Given by the organisers">
+      </div>
+      <div class="msg" id="reserveMsg" role="status"></div>
+      <div class="row">
+        <button type="button" class="btn secondary" id="cancelBtn">Cancel</button>
+        <button type="submit" class="btn" id="submitBtn">Reserve</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/map.js" type="module"></script>
+</body>
+</html>

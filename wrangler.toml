@@ -1,0 +1,19 @@
+name = "little-merchant"
+pages_build_output_dir = "public"
+compatibility_date = "2026-01-01"
+
+[vars]
+# "mock" = built-in fake checkout for testing. Switch to "live" once functions/_lib/hala.js is filled in.
+HALA_MODE = "mock"
+HALA_API_BASE = "https://REPLACE-WITH-HALA-API-BASE"
+
+# Secrets (never put these in this file). Set them with:
+#   npx wrangler pages secret put ADMIN_PASSWORD
+#   npx wrangler pages secret put EVENT_CODE           (optional: required to reserve a booth)
+#   npx wrangler pages secret put HALA_API_KEY
+#   npx wrangler pages secret put HALA_WEBHOOK_SECRET
+
+[[d1_databases]]
+binding = "DB"
+database_name = "little-merchant"
+database_id = "REPLACE-WITH-YOUR-D1-DATABASE-ID"

@@ -1,0 +1,62 @@
+:root{
+  --ink:#2a1712; --muted:#7a625a; --bg:#fbf6ef; --card:#fff; --line:#eadfd3;
+  --brand:#8e1f1a; --brand-2:#c2410c; --gold:#f3b33d;
+  --free:#1f9d55; --pending:#e5a50a; --taken:#9aa0a6; --radius:14px;
+  font-family: ui-rounded, "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink)}
+a{color:var(--brand)}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:var(--brand);color:#fff}
+header.top h1{margin:0;font-size:1.35rem;letter-spacing:.3px}
+header.top h1 span{color:var(--gold)}
+header.top nav a{color:#fff;text-decoration:none;margin-left:14px;font-weight:600;opacity:.9}
+main{max-width:1200px;margin:0 auto;padding:18px}
+main.center{min-height:100vh;display:grid;place-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 2px 10px rgba(60,30,20,.06)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;color:var(--ink)}
+.tabs button[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.9rem;color:var(--muted);margin:6px 0 12px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.map-wrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--line);background:#fff}
+.map{position:relative;min-width:900px}
+.map img{display:block;width:100%;height:auto;user-select:none}
+.booth{position:absolute;transform:translate(-50%,-50%);width:3%;aspect-ratio:1;min-width:24px;border-radius:50%;
+  border:2px solid #fff;cursor:pointer;font:700 11px/1 system-ui;color:#fff;display:grid;place-items:center;
+  box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .12s}
+.booth.free{background:var(--free)}
+.booth.pending{background:var(--pending)}
+.booth.approved{background:var(--taken);cursor:not-allowed}
+.booth:hover,.booth:focus-visible{transform:translate(-50%,-50%) scale(1.25);outline:none;z-index:2}
+.placeholder{padding:60px 20px;text-align:center;color:var(--muted)}
+dialog{border:none;border-radius:var(--radius);padding:0;max-width:440px;width:calc(100% - 24px);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(30,10,5,.5)}
+dialog form{padding:22px}
+dialog h2{margin:0 0 4px}
+label{display:block;font-weight:700;font-size:.9rem;margin:12px 0 4px}
+input,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fffdfa}
+input:focus,textarea:focus{outline:2px solid var(--gold);border-color:transparent}
+.hint{font-size:.8rem;color:var(--muted);margin-top:4px}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.btn{border:none;border-radius:10px;padding:11px 18px;font:700 1rem inherit;font-family:inherit;cursor:pointer;background:var(--brand);color:#fff}
+.btn.secondary{background:#efe6dc;color:var(--ink)}
+.btn.small{padding:6px 10px;font-size:.85rem}
+.btn:disabled{opacity:.5;cursor:wait}
+.msg{margin-top:10px;font-weight:600}
+.msg.err{color:#b42318}.msg.ok{color:var(--free)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+.price{font-size:2.2rem;padding:14px;text-align:center;font-weight:800}
+.qr{display:grid;place-items:center;padding:12px;background:#fff;border-radius:12px}
+.qr svg,.qr img{width:min(320px,80vw);height:auto}
+.status{text-align:center;font-size:1.4rem;font-weight:800;margin:10px 0}
+.status.paid{color:var(--free)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:#eee}
+.pill.paid,.pill.approved{background:#dcfce7;color:#166534}
+.pill.pending,.pill.created{background:#fef3c7;color:#92400e}
+.pill.failed,.pill.rejected,.pill.expired{background:#fee2e2;color:#991b1b}
+.big-total{font-size:2rem;font-weight:800;color:var(--brand)}
+[hidden]{display:none!important}

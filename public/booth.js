@@ -1,4 +1,5 @@
 import { $, api, toast, busy, sar, confirmBox, watchConnection } from '/ui.js';
+import { showView } from '/money.js';
 
 let me = null, entry = '', sale = null, poll = null, countdown = null, wakeLock = null, refreshTimer = null;
 const STATUS_TEXT = { created: 'Waiting', paid: 'Paid', expired: 'Expired', cancelled: 'Cancelled', failed: 'Failed' };
@@ -9,7 +10,8 @@ async function load() {
   try {
     me = await api('/me');
     $('#loading').hidden = true; $('#loginView').hidden = true; $('#dash').hidden = false; $('#logout').hidden = false;
-    $('#sellerHead').hidden = false; $('#loginHead').hidden = true;
+    $('#sellerHead').hidden = false; $('#loginHead').hidden = true; $('#viewTabs').hidden = false;
+    if (!render.done) { render.done = true; showView(location.hash === '#money' ? 'money' : 'sell'); }
     render();
   } catch (e) {
     $('#loading').hidden = true;

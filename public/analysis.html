@@ -25,7 +25,7 @@
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
           <nav class="tabs" aria-label="Organiser pages" id="orgTabs" hidden>
-            <a href="/admin.html">Bookings</a><a href="/analysis.html" aria-current="page">Analysis</a>
+            <a href="/admin.html">Bookings</a><a href="/payouts.html">Payouts</a><a href="/analysis.html" aria-current="page">Analysis</a>
           </nav>
           <div class="tabs" role="group" aria-label="Time range" id="rangeSeg" hidden>
             <a href="#today" data-r="today" aria-current="page">Today</a><a href="#all" data-r="all">All time</a>
@@ -68,6 +68,12 @@
           <h2 id="oTitle">What happened to each QR code</h2>
           <p class="lede">Every code sellers made in this period.</p>
           <ul class="hbars" id="outcomes"></ul>
+        </section>
+
+        <section class="panel card span-12" aria-labelledby="cTitle">
+          <h2 id="cTitle">Card types and fees</h2>
+          <p class="lede">How customers paid, and the HALA fees that came out of sellers' sales.</p>
+          <ul class="hbars wide" id="cardBars"></ul>
         </section>
 
         <section class="panel card span-6" aria-labelledby="zTitle">

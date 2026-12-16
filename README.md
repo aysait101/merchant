@@ -4,6 +4,8 @@ Booth booking and cashless payments for the market.
 
 - **`/` Booth map**: zone switcher with free-booth counts, square booth markers on each floor plan (green free, amber waiting, grey taken), booth search, zoom, hover details, and a three-step booking (stall, login, check) with a live username check, password strength and a confirmation ticket.
 - **`/booth.html` My booth**: sellers log in, type a price on a keypad (or pick a quick amount), and show a QR code. The screen counts down the 15-minute expiry, keeps the phone awake, has a full-screen customer view and a cancel button, and chimes when the payment is confirmed. Totals and recent sales sit alongside.
+- **Money tab on My booth**: each seller sees sales by card type, the HALA fee on each (mada, Visa, Mastercard, Amex, GCC), what they keep, and what's been transferred. They add a Saudi IBAN (checked with the mod-97 rule, confirmed with their password, stored encrypted) and request their balance as a bank transfer.
+- **`/payouts.html` Payouts** (organisers): open or close transfers, set the smallest transfer, edit the card fee rates, see every request with the full IBAN on demand, mark each as sent with the bank or HALA reference (or give a reason not to send), download a CSV for HALA bulk payouts, and see what every booth is still owed.
 - **`/analysis.html` Analysis** (organisers): money taken, paid sales, average sale and how many QR codes got paid; money by hour, what happened to each QR code, money by zone, booths booked per zone, top booths and sale sizes, for today or all time. Each chart has a table view.
 - **`/admin.html` Organisers**: counts of waiting, approved and free booths plus money taken; search and filters; approve, reject or reset a seller's password (a one-time temporary password is shown); download everything as CSV.
 
@@ -31,6 +33,13 @@ npm run dev                              # http://localhost:8787
 - Worker **`merchant`** in Cloudflare, connected to this GitHub repo: pushing to `main` redeploys it.
 - D1 database **`little-merchant`** with the tables from `schema.sql` (its ID is in `wrangler.toml`).
 - Secrets live in Cloudflare (Worker → Settings → Variables and Secrets), never in this repo: `ADMIN_PASSWORD`, optional `EVENT_CODE`, and later `HALA_API_KEY` and `HALA_WEBHOOK_SECRET`.
+
+## Card fees and transfers
+
+- Fees are worked out when a sale is paid and stored with it (`payments.fee_halalas`), using the rates on the Payouts page. The defaults are HALA's published POS rates: mada 0.8% (max 160 SAR), GCC cards 2% (max 37.5 SAR), Visa and Mastercard 2.25% (+1 SAR on sales up to 250 SAR), Amex 2.5% + 1 SAR. **Check them against your HALA contract**, since online and payment-link rates can differ. If HALA's webhook reports the exact fee, map it in `src/lib/hala.js` and it is used instead.
+- Money from all booths lands in the market's HALA account. Sellers request their balance, and organisers send it: by hand from HALA, by uploading the CSV to HALA's bulk payouts, or through HALA's payouts API once `sendPayout()` in `src/lib/hala.js` is filled in and `HALA_PAYOUTS = "live"`.
+- IBANs are encrypted with AES-256-GCM using the `IBAN_KEY` secret (32 random bytes, base64). **Never change or delete `IBAN_KEY`**, or saved IBANs can't be read. Only organisers can see a full IBAN, one transfer at a time.
+- Existing databases need `migrations/0002_fees_and_payouts.sql` applied once.
 
 ## Connecting HALA (the placeholder)
 

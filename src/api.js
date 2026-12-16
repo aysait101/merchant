@@ -4,7 +4,9 @@ import {
   now, json, randomToken, hashPassword, safeEqual, sha256, createSession, getSession,
   destroySession, rateLimit, clientIp, sameOrigin, cleanText,
 } from './lib/security.js';
-import { createPayment, cancelPayment, verifyWebhook, fetchPaymentStatus } from './lib/hala.js';
+import { createPayment, cancelPayment, verifyWebhook, fetchPaymentStatus, sendPayout } from './lib/hala.js';
+import { SCHEMES, getSettings, saveSetting, feeFor, normaliseScheme, validateRates } from './lib/fees.js';
+import { seal, open, cleanIban, validIban } from './lib/vault.js';
 
 const MAX_SAR = 500;          // highest single sale allowed (change as needed)
 const PAYMENT_TTL = 15 * 60;  // a QR stays valid for 15 minutes
@@ -53,7 +55,7 @@ export async function onRequest(ctx) {
 
     // ---------- student (booth owner) ----------
     const s = await getSession(request, env);
-    if (path === '/me' || path.startsWith('/payments')) {
+    if (path === '/me' || path.startsWith('/payments') || ['/money', '/bank', '/payouts'].includes(path)) {
       if (!s || s.kind !== 'student') return json({ error: 'Please log in' }, 401);
       const r = await env.DB.prepare('SELECT id, zone, booth, name, item, description, username, status FROM reservations WHERE id = ?')
         .bind(s.reservation_id).first();
@@ -61,7 +63,7 @@ export async function onRequest(ctx) {
 
       if (m === 'GET' && path === '/me') {
         const pays = await env.DB.prepare(
-          'SELECT id, amount_halalas, status, created_at, paid_at FROM payments WHERE reservation_id = ? ORDER BY created_at DESC LIMIT 50')
+          'SELECT id, amount_halalas, status, created_at, paid_at, card_scheme, fee_halalas FROM payments WHERE reservation_id = ? ORDER BY created_at DESC LIMIT 50')
           .bind(r.id).all();
         const total = await env.DB.prepare(
           "SELECT COALESCE(SUM(amount_halalas),0) AS t, COUNT(*) AS c FROM payments WHERE reservation_id = ? AND status = 'paid'")
@@ -69,6 +71,9 @@ export async function onRequest(ctx) {
         return json({ booth: r, payments: pays.results, totalHalalas: total.t, paidCount: total.c });
       }
       if (m === 'POST' && path === '/payments') return newPayment(request, env, r, url.origin);
+      if (m === 'GET' && path === '/money') return money(env, r);
+      if (m === 'PUT' && path === '/bank') return saveBank(request, env, r, s);
+      if (m === 'POST' && path === '/payouts') return requestPayout(request, env, r);
       const cancel = path.match(/^\/payments\/([a-f0-9]{32})\/cancel$/);
       if (m === 'POST' && cancel) {
         const p = await env.DB.prepare('SELECT status, provider_ref FROM payments WHERE id = ? AND reservation_id = ?').bind(cancel[1], r.id).first();
@@ -103,6 +108,17 @@ export async function onRequest(ctx) {
         return json({ reservations: rows.results });
       }
       if (m === 'GET' && path === '/admin/analytics') return analytics(env, url.searchParams.get('range'));
+      if (m === 'GET' && path === '/admin/settings') { const st = await getSettings(env); return json({ ...st, schemes: SCHEMES }); }
+      if (m === 'PUT' && path === '/admin/settings') return saveSettings(request, env);
+      if (m === 'GET' && path === '/admin/payouts') return adminPayouts(env);
+      if (m === 'GET' && path === '/admin/payouts/export') return exportPayouts(env);
+      const pv = path.match(/^\/admin\/payouts\/([a-f0-9]{32})(\/iban)?$/);
+      if (pv && m === 'GET' && pv[2]) {
+        if (!(await rateLimit(env, `iban:${clientIp(request)}`, 60, 3600))) return json({ error: 'Too many requests.' }, 429);
+        const p = await env.DB.prepare('SELECT iban_enc FROM payouts WHERE id = ?').bind(pv[1]).first();
+        return p ? json({ iban: await open(env, p.iban_enc) }) : json({ error: 'Not found' }, 404);
+      }
+      if (pv && m === 'POST' && !pv[2]) return processPayout(request, env, pv[1]);
       const act = path.match(/^\/admin\/reservations\/(\d+)$/);
       if (m === 'POST' && act) {
         const { action } = await request.json();
@@ -137,7 +153,7 @@ async function analytics(env, range) {
   const since = range === 'today' ? Math.floor((t + TZ) / 86400) * 86400 - TZ : 0;
   const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then((r) => r.results);
 
-  const [outcomes, hours, zones, top, booked, prices] = await Promise.all([
+  const [outcomes, hours, zones, top, booked, prices, schemes] = await Promise.all([
     q(`SELECT CASE WHEN status='created' AND expires_at < ? THEN 'expired' ELSE status END AS s, COUNT(*) AS n, COALESCE(SUM(amount_halalas),0) AS h
        FROM payments WHERE created_at >= ? GROUP BY s`, t, since),
     q(`SELECT CAST(((paid_at + ?) % 86400) / 3600 AS INTEGER) AS hour, COUNT(*) AS n, SUM(amount_halalas) AS h
@@ -152,13 +168,159 @@ async function analytics(env, range) {
     q(`SELECT CASE WHEN amount_halalas < 500 THEN 0 WHEN amount_halalas < 1000 THEN 1 WHEN amount_halalas < 2000 THEN 2
               WHEN amount_halalas < 5000 THEN 3 ELSE 4 END AS band, COUNT(*) AS n
        FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY band ORDER BY band`, since),
+    q(`SELECT COALESCE(card_scheme,'visa') AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS h, COALESCE(SUM(fee_halalas),0) AS fee
+       FROM payments WHERE status='paid' AND paid_at >= ? GROUP BY scheme ORDER BY h DESC`, since),
   ]);
 
   const occupancy = ZONES.map((z) => {
     const get = (s) => booked.find((b) => b.zone === z.id && b.status === s)?.n || 0;
     return { zone: z.id, name: z.name, total: z.booths.length, approved: get('approved'), pending: get('pending') };
   });
-  return json({ range: since ? 'today' : 'all', generatedAt: t, outcomes, hours, zones, top, occupancy, prices });
+  return json({ range: since ? 'today' : 'all', generatedAt: t, outcomes, hours, zones, top, occupancy, prices, schemes, schemeNames: SCHEMES });
+}
+
+// ---------------- money: balances, bank details, transfers ----------------
+async function checkPassword(env, rid, password) {
+  const r = await env.DB.prepare('SELECT pass_hash, pass_salt FROM reservations WHERE id = ?').bind(rid).first();
+  const { hash } = await hashPassword(String(password || ''), r.pass_salt);
+  return safeEqual(hash, r.pass_hash);
+}
+
+async function balance(env, rid) {
+  const p = await env.DB.prepare(
+    "SELECT COALESCE(SUM(amount_halalas),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee, COUNT(*) AS n FROM payments WHERE reservation_id = ? AND status = 'paid'")
+    .bind(rid).first();
+  const o = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN status='sent' THEN amount_halalas END),0) AS sent,
+            COALESCE(SUM(CASE WHEN status='requested' THEN amount_halalas END),0) AS requested FROM payouts WHERE reservation_id = ?`)
+    .bind(rid).first();
+  const net = p.gross - p.fee;
+  return { gross: p.gross, fee: p.fee, sales: p.n, net, sent: o.sent, requested: o.requested, available: Math.max(0, net - o.sent - o.requested) };
+}
+
+async function money(env, r) {
+  const st = await getSettings(env);
+  const bal = await balance(env, r.id);
+  const bySchemes = (await env.DB.prepare(
+    `SELECT COALESCE(card_scheme,'visa') AS scheme, COUNT(*) AS n, SUM(amount_halalas) AS gross, COALESCE(SUM(fee_halalas),0) AS fee
+     FROM payments WHERE reservation_id = ? AND status = 'paid' GROUP BY scheme ORDER BY gross DESC`).bind(r.id).all()).results;
+  const bank = await env.DB.prepare('SELECT holder_name, iban_last4, updated_at FROM bank_accounts WHERE reservation_id = ?').bind(r.id).first();
+  const payouts = (await env.DB.prepare(
+    'SELECT id, amount_halalas, status, iban_last4, requested_at, processed_at, reference, note FROM payouts WHERE reservation_id = ? ORDER BY requested_at DESC LIMIT 20')
+    .bind(r.id).all()).results;
+  return json({ balance: bal, bySchemes, schemes: SCHEMES, rates: st.rates, transfersOpen: st.transfersOpen, minPayout: st.minPayout,
+    bank, payouts, bankEnabled: !!env.IBAN_KEY });
+}
+
+async function saveBank(request, env, r, session) {
+  if (!(await rateLimit(env, `bank:${r.id}`, 6, 3600))) return json({ error: 'Too many changes. Try again in an hour.' }, 429);
+  const b = await request.json().catch(() => ({}));
+  if (!(await checkPassword(env, r.id, b.password))) return json({ error: 'Your password is wrong.', field: 'password' }, 403);
+  const holder = cleanText(b.holder, 70);
+  const iban = cleanIban(b.iban);
+  if (holder.length < 3) return json({ error: 'Enter the account holder\'s full name, as the bank has it.', field: 'holder' }, 400);
+  if (!validIban(iban)) return json({ error: 'That isn\'t a valid Saudi IBAN. It starts with SA and has 24 characters.', field: 'iban' }, 400);
+  if (b.confirm !== true) return json({ error: 'Confirm whose account this is.', field: 'confirm' }, 400);
+  const open_ = await env.DB.prepare("SELECT 1 FROM payouts WHERE reservation_id = ? AND status = 'requested'").bind(r.id).first();
+  if (open_) return json({ error: 'You have a transfer waiting. You can change your bank details after it is sent.' }, 409);
+  const sealed = await seal(env, iban);
+  await env.DB.prepare(
+    `INSERT INTO bank_accounts (reservation_id, holder_name, iban_enc, iban_last4, updated_at) VALUES (?,?,?,?,?)
+     ON CONFLICT(reservation_id) DO UPDATE SET holder_name = excluded.holder_name, iban_enc = excluded.iban_enc, iban_last4 = excluded.iban_last4, updated_at = excluded.updated_at`)
+    .bind(r.id, holder, sealed, iban.slice(-4), now()).run();
+  // Sign out every other device after a change of bank details.
+  await env.DB.prepare('DELETE FROM sessions WHERE reservation_id = ? AND token_hash != ?').bind(r.id, session.token_hash).run();
+  return json({ ok: true, holder_name: holder, iban_last4: iban.slice(-4) });
+}
+
+async function requestPayout(request, env, r) {
+  if (!(await rateLimit(env, `payout:${r.id}`, 6, 3600))) return json({ error: 'Too many attempts. Try again later.' }, 429);
+  const b = await request.json().catch(() => ({}));
+  if (!(await checkPassword(env, r.id, b.password))) return json({ error: 'Your password is wrong.', field: 'password' }, 403);
+  const st = await getSettings(env);
+  if (!st.transfersOpen) return json({ error: 'Transfers are not open yet. The organisers will open them after the market.' }, 409);
+  if (r.status !== 'approved') return json({ error: 'Your booth is not approved.' }, 403);
+  const waiting = await env.DB.prepare("SELECT 1 FROM payouts WHERE reservation_id = ? AND status = 'requested'").bind(r.id).first();
+  if (waiting) return json({ error: 'You already have a transfer waiting. You can request again after it is sent.' }, 409);
+  const bank = await env.DB.prepare('SELECT holder_name, iban_enc, iban_last4 FROM bank_accounts WHERE reservation_id = ?').bind(r.id).first();
+  if (!bank) return json({ error: 'Add your bank account first.' }, 409);
+  const bal = await balance(env, r.id);
+  if (bal.available < st.minPayout) return json({ error: `The smallest transfer is ${(st.minPayout / 100).toFixed(2)} SAR.` }, 409);
+  const id = randomToken(16);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO payouts (id, reservation_id, amount_halalas, holder_name, iban_enc, iban_last4, status, requested_at) VALUES (?,?,?,?,?,?, 'requested', ?)`)
+      .bind(id, r.id, bal.available, bank.holder_name, bank.iban_enc, bank.iban_last4, now()).run();
+  } catch (e) {
+    if (String(e.message).includes('UNIQUE')) return json({ error: 'You already have a transfer waiting.' }, 409);
+    throw e;
+  }
+  return json({ ok: true, id, amount_halalas: bal.available });
+}
+
+async function saveSettings(request, env) {
+  const b = await request.json().catch(() => ({}));
+  try {
+    if (b.rates) await saveSetting(env, 'rates', validateRates(b.rates));
+  } catch (e) { return json({ error: e.message }, 400); }
+  if (typeof b.transfersOpen === 'boolean') await saveSetting(env, 'transfersOpen', b.transfersOpen);
+  if (b.minPayout !== undefined) {
+    const v = Math.round(Number(b.minPayout));
+    if (!(v >= 100 && v <= 100000)) return json({ error: 'Smallest transfer must be between 1 and 1,000 SAR.' }, 400);
+    await saveSetting(env, 'minPayout', v);
+  }
+  return json({ ok: true, ...(await getSettings(env)) });
+}
+
+async function adminPayouts(env) {
+  const rows = (await env.DB.prepare(
+    `SELECT p.id, p.amount_halalas, p.status, p.holder_name, p.iban_last4, p.requested_at, p.processed_at, p.reference, p.note,
+            r.zone, r.booth, r.name, r.item, r.username
+     FROM payouts p JOIN reservations r ON r.id = p.reservation_id ORDER BY (p.status = 'requested') DESC, p.requested_at DESC LIMIT 500`).all()).results;
+  const owed = (await env.DB.prepare(
+    `SELECT r.id, r.zone, r.booth, r.name, r.item,
+        (SELECT COALESCE(SUM(amount_halalas - COALESCE(fee_halalas,0)),0) FROM payments WHERE reservation_id = r.id AND status='paid') AS net,
+        (SELECT COALESCE(SUM(amount_halalas),0) FROM payouts WHERE reservation_id = r.id AND status IN ('sent','requested')) AS out,
+        (SELECT COUNT(*) FROM bank_accounts WHERE reservation_id = r.id) AS has_bank
+     FROM reservations r WHERE r.status = 'approved'`).all()).results;
+  const fees = await env.DB.prepare("SELECT COALESCE(SUM(amount_halalas),0) AS gross, COALESCE(SUM(fee_halalas),0) AS fee FROM payments WHERE status='paid'").first();
+  return json({ payouts: rows, owed: owed.map((o) => ({ ...o, balance: Math.max(0, o.net - o.out) })), totals: fees, ...(await getSettings(env)), schemes: SCHEMES });
+}
+
+async function exportPayouts(env) {
+  const rows = (await env.DB.prepare(
+    `SELECT p.id, p.amount_halalas, p.holder_name, p.iban_enc, p.requested_at, r.zone, r.booth, r.name
+     FROM payouts p JOIN reservations r ON r.id = p.reservation_id WHERE p.status = 'requested' ORDER BY p.requested_at`).all()).results;
+  const out = [];
+  for (const p of rows) out.push({ id: p.id, amount_halalas: p.amount_halalas, holder_name: p.holder_name, iban: await open(env, p.iban_enc),
+    zone: p.zone, booth: p.booth, seller: p.name, requested_at: p.requested_at });
+  return json({ payouts: out });
+}
+
+async function processPayout(request, env, id) {
+  const b = await request.json().catch(() => ({}));
+  const p = await env.DB.prepare('SELECT * FROM payouts WHERE id = ?').bind(id).first();
+  if (!p) return json({ error: 'Not found' }, 404);
+  if (p.status !== 'requested') return json({ error: 'This transfer has already been dealt with.' }, 409);
+  if (b.action === 'reject') {
+    const note = cleanText(b.note, 200);
+    if (!note) return json({ error: 'Give the seller a reason.' }, 400);
+    await env.DB.prepare("UPDATE payouts SET status = 'rejected', processed_at = ?, note = ? WHERE id = ? AND status = 'requested'").bind(now(), note, id).run();
+    return json({ ok: true });
+  }
+  if (b.action === 'sent') {
+    const reference = cleanText(b.reference, 80);
+    if (!reference) return json({ error: 'Enter the transfer reference from your bank or HALA.' }, 400);
+    await env.DB.prepare("UPDATE payouts SET status = 'sent', processed_at = ?, reference = ? WHERE id = ? AND status = 'requested'").bind(now(), reference, id).run();
+    return json({ ok: true });
+  }
+  if (b.action === 'send-hala') {
+    if ((env.HALA_PAYOUTS || 'manual') !== 'live') return json({ error: 'Sending through HALA is not switched on yet. Transfer by hand, then mark it as sent.' }, 409);
+    const res = await sendPayout(env, { payoutId: id, amountHalalas: p.amount_halalas, holder: p.holder_name, iban: await open(env, p.iban_enc) });
+    await env.DB.prepare("UPDATE payouts SET status = 'sent', processed_at = ?, reference = ? WHERE id = ? AND status = 'requested'").bind(now(), res.reference, id).run();
+    return json({ ok: true, reference: res.reference });
+  }
+  return json({ error: 'Unknown action' }, 400);
 }
 
 async function reserve(request, env) {
@@ -238,7 +400,7 @@ async function newPayment(request, env, r, origin) {
 // fromGateway: true only for a signed, HALA-confirmed webhook. Real money has moved then,
 // so a late payment on a cancelled code is still recorded (and shows in the seller's history)
 // rather than hidden. Everything else may only pay a code that is still open.
-async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = false) {
+async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = false, scheme = null, providerFee = null) {
   if (eventId) {
     const dup = await env.DB.prepare('INSERT OR IGNORE INTO webhook_events (event_id, received_at) VALUES (?,?)')
       .bind(eventId, now()).run();
@@ -248,9 +410,11 @@ async function markPaid(env, paymentId, amountHalalas, eventId, fromGateway = fa
   if (!p) return 'unknown';
   if (amountHalalas !== undefined && amountHalalas !== p.amount_halalas) return 'amount-mismatch'; // never trust a different amount
   if (p.status === 'paid') return 'already-paid';
+  const card = normaliseScheme(scheme);
+  const fee = Number.isInteger(providerFee) && providerFee >= 0 ? providerFee : feeFor((await getSettings(env)).rates, card, p.amount_halalas);
   const res = fromGateway
-    ? await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status IN ('created','cancelled')").bind(now(), paymentId).run()
-    : await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created' AND expires_at >= ?").bind(now(), paymentId, now()).run();
+    ? await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ?, card_scheme = ?, fee_halalas = ? WHERE id = ? AND status IN ('created','cancelled')").bind(now(), card, fee, paymentId).run()
+    : await env.DB.prepare("UPDATE payments SET status = 'paid', paid_at = ?, card_scheme = ?, fee_halalas = ? WHERE id = ? AND status = 'created' AND expires_at >= ?").bind(now(), card, fee, paymentId, now()).run();
   return res.meta.changes ? 'ok' : p.status === 'cancelled' ? 'cancelled' : 'closed';
 }
 
@@ -261,7 +425,7 @@ async function webhook(request, env) {
     const p = await env.DB.prepare('SELECT provider_ref FROM payments WHERE id = ?').bind(ev.paymentId).first();
     const confirmed = p ? await fetchPaymentStatus(env, p.provider_ref) : null;
     if (confirmed && confirmed !== 'paid') return json({ ok: true, note: 'not confirmed by HALA' });
-    await markPaid(env, ev.paymentId, ev.amountHalalas, ev.eventId, true);
+    await markPaid(env, ev.paymentId, ev.amountHalalas, ev.eventId, true, ev.scheme, ev.feeHalalas);
   } else {
     await env.DB.prepare("UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'created'").bind(ev.paymentId).run();
   }
@@ -271,8 +435,8 @@ async function webhook(request, env) {
 // Only works while HALA_MODE is "mock": lets you test the full flow without real money.
 async function mockPay(request, env) {
   if ((env.HALA_MODE || 'mock') !== 'mock') return json({ error: 'Not found' }, 404);
-  const { pid } = await request.json().catch(() => ({}));
-  const result = await markPaid(env, String(pid || ''), undefined, null);
+  const { pid, scheme } = await request.json().catch(() => ({}));
+  const result = await markPaid(env, String(pid || ''), undefined, null, false, scheme || 'mada');
   if (result === 'ok') return json({ ok: true });
   const msg = { cancelled: 'The seller cancelled this sale. No money was taken.', 'already-paid': 'This sale is already paid.',
     unknown: 'Payment not found.' }[result] || 'This code has expired. No money was taken.';

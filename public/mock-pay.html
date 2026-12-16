@@ -14,6 +14,13 @@
     <h1 id="what" style="font-size:1.5rem">Loading…</h1>
     <p class="num" id="amt" style="font-size:2.6rem;color:var(--ink)"></p>
     <p id="booth"></p>
+    <fieldset id="cards" hidden style="border:0;padding:0;margin:0;width:100%;text-align:left">
+      <legend class="fine" style="margin-bottom:8px">Pretend to pay with</legend>
+      <label class="check" style="margin-top:6px"><input type="radio" name="card" value="mada" checked><span>mada card, or Apple Pay with mada</span></label>
+      <label class="check" style="margin-top:6px"><input type="radio" name="card" value="visa"><span>Visa, or Apple Pay with Visa</span></label>
+      <label class="check" style="margin-top:6px"><input type="radio" name="card" value="mastercard"><span>Mastercard</span></label>
+      <label class="check" style="margin-top:6px"><input type="radio" name="card" value="amex"><span>American Express</span></label>
+    </fieldset>
     <button class="btn block" id="pay" hidden>Pay (test)</button>
     <div class="help" id="msg" role="status"></div>
     <p class="fine">This page stands in for HALA's checkout, where Apple Pay, mada and card will appear once payments are live.</p>

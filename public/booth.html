@@ -24,6 +24,9 @@
         </div>
         <span class="pill" id="statusPill"></span>
       </div>
+      <nav class="tabs" id="viewTabs" aria-label="Booth sections" hidden style="margin-top:20px">
+        <a href="#sell" data-v="sell" aria-current="page">Sell</a><a href="#money" data-v="money">Money</a>
+      </nav>
       <div id="loginHead"><h1>My booth</h1><p>Take payments at your stall with a QR code.</p></div>
     </div>
   </section>
@@ -54,6 +57,7 @@
         <div><b>Waiting for the organisers to approve your booth</b>You can take payments as soon as it's approved. This page checks automatically.</div>
       </div>
 
+      <div id="sellView">
       <div class="seller-grid">
         <section class="panel sell" aria-labelledby="sellTitle">
           <!-- keypad -->
@@ -110,9 +114,77 @@
           </section>
         </div>
       </div>
+      </div>
+
+      <!-- money -->
+      <div id="moneyView" hidden>
+        <div class="kpis">
+          <div class="ticket-card kpi"><small>Ready to transfer (SAR)</small><b id="mAvail">0.00</b><div class="sub">After card fees and earlier transfers</div></div>
+          <div class="panel kpi"><small>Total sales (SAR)</small><b id="mGross">0.00</b><span class="fine" id="mCount"></span></div>
+          <div class="panel kpi"><small>Card fees (SAR)</small><b id="mFee">0.00</b><span class="fine">Charged by HALA</span></div>
+          <div class="panel kpi"><small>Transferred (SAR)</small><b id="mSent">0.00</b><span class="fine" id="mReq"></span></div>
+        </div>
+        <div class="an-grid">
+          <section class="panel card span-8" aria-labelledby="bdTitle">
+            <h2 id="bdTitle">Your money, by card type</h2>
+            <p class="lede">HALA, the payment company, charges a fee on every card payment. The fee comes out of your sales, not the organisers'.</p>
+            <div class="table-wrap" style="margin-top:14px"><table class="money-table">
+              <thead><tr><th scope="col">Card type</th><th scope="col" class="sales-col">Sales</th><th scope="col">Amount</th><th scope="col" class="rate-col">Fee rate</th><th scope="col">Fee</th><th scope="col">You keep</th></tr></thead>
+              <tbody id="bdRows"></tbody><tfoot id="bdFoot"></tfoot>
+            </table></div>
+            <p class="fine" style="margin-top:10px">Apple Pay counts as the card inside it, usually mada or Visa. Each sale keeps the fee that applied when it was paid.</p>
+          </section>
+
+          <section class="panel card span-4" aria-labelledby="trTitle">
+            <h2 id="trTitle">Transfer to your bank</h2>
+            <div id="bankBox" class="bank-box"></div>
+            <div class="notice" id="trNotice" hidden style="margin-top:14px"></div>
+            <button type="button" class="btn block" id="trBtn" style="margin-top:14px" disabled>Transfer</button>
+            <p class="fine" id="trHelp" style="margin-top:8px"></p>
+          </section>
+
+          <section class="panel card span-12" aria-labelledby="phTitle">
+            <h2 id="phTitle">Transfers</h2>
+            <ol class="rank" id="payoutList"></ol>
+          </section>
+        </div>
+      </div>
+
       <p class="fine page-foot" style="margin-top:18px">Amounts are in Saudi riyals. A sale only counts once the payment is confirmed.</p>
     </section>
   </main>
+  <dialog id="bankDlg" aria-labelledby="bankTitle">
+    <form class="dlg" id="bankForm" novalidate>
+      <h3 id="bankTitle">Bank account</h3>
+      <p class="muted" style="margin-top:6px">Where your money goes. It must be a Saudi bank account in your name or your parent's or guardian's name.</p>
+      <div class="field"><label for="b-holder">Account holder's full name</label>
+        <input class="input" id="b-holder" maxlength="70" autocomplete="name" required>
+        <div class="help" id="h-holder">Exactly as the bank has it.</div></div>
+      <div class="field"><label for="b-iban">IBAN</label>
+        <input class="input" id="b-iban" maxlength="29" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SA00 0000 0000 0000 0000 0000" inputmode="text" required>
+        <div class="help" id="h-iban">24 characters starting with SA. It's in your banking app or on a bank statement.</div></div>
+      <label class="check"><input type="checkbox" id="b-confirm"><span>This account belongs to me or to my parent or guardian, and I've checked the IBAN.</span></label>
+      <div class="field"><label for="b-pass">Your booth password</label>
+        <input class="input" id="b-pass" type="password" autocomplete="current-password" required>
+        <div class="help">To keep your money safe, we ask for it again. Other devices are logged out after a change.</div></div>
+      <div class="help bad" id="bankErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="bankSave">Save bank account</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="payDlg" aria-labelledby="payTitle">
+    <form class="dlg" id="payForm" novalidate>
+      <h3 id="payTitle">Transfer your money</h3>
+      <div class="cred" style="margin-top:14px"><span class="muted">Amount</span><b class="num" id="payAmt" style="font-size:1.4rem"></b></div>
+      <div class="cred" style="margin-top:8px"><span class="muted">To</span><b id="payTo"></b></div>
+      <p class="fine" style="margin-top:10px">The organisers send transfers from the market's HALA account. It usually arrives within one or two working days after they send it.</p>
+      <div class="field"><label for="p-pass">Your booth password</label>
+        <input class="input" id="p-pass" type="password" autocomplete="current-password" required></div>
+      <div class="help bad" id="payErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" id="paySend">Request transfer</button></div>
+    </form>
+  </dialog>
+
   <script src="/vendor/qrcode.js"></script>
   <script src="/booth.js" type="module"></script>
 </body>

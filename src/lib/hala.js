@@ -74,6 +74,12 @@ export async function verifyWebhook(env, request) {
     paymentId: String(body.merchant_reference),
     status: body.status === 'paid' || body.status === 'captured' ? 'paid' : 'failed',
     amountHalalas: Number(body.amount),
+    // TODO(HALA): the card network used (mada / visa / mastercard / amex / gcc). For Apple Pay,
+    // HALA should still report the card behind it. Used to work out the seller's fee.
+    scheme: body.card_scheme ?? body.scheme ?? body.payment_method ?? null,
+    // TODO(HALA): if HALA's webhook includes the exact fee it charged, map it here (in halalas)
+    // and it will be used instead of the site's own calculation.
+    feeHalalas: body.fee != null ? Number(body.fee) : null,
   };
 }
 
@@ -84,6 +90,21 @@ export async function cancelPayment(env, providerRef) {
   // TODO(HALA): call HALA's "cancel / void / expire checkout session" endpoint for providerRef.
   // If HALA has no such endpoint, a payment that still arrives is recorded as paid by the
   // webhook (real money moved) and shows in the seller's sales list.
+}
+
+// Sends a seller's transfer through HALA's payouts (IBAN transfer / mass payouts) API.
+// Only used when HALA_PAYOUTS = "live". Until then organisers transfer by hand (or upload the
+// CSV from the Payouts page to HALA's bulk payouts) and mark each transfer as sent.
+export async function sendPayout(env, { payoutId, amountHalalas, holder, iban }) {
+  // TODO(HALA): replace with HALA's payout / IBAN transfer endpoint and field names.
+  const res = await fetch(`${env.HALA_API_BASE}/REPLACE_WITH_PAYOUT_PATH`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.HALA_API_KEY}`, 'Idempotency-Key': payoutId },
+    body: JSON.stringify({ amount: amountHalalas, currency: 'SAR', beneficiary_name: holder, iban, reference: payoutId }),
+  });
+  if (!res.ok) throw new Error(`HALA payout failed: ${res.status}`);
+  const data = await res.json();
+  return { reference: String(data.id ?? data.reference ?? payoutId) }; // TODO(HALA): field name
 }
 
 // Optional extra safety: ask HALA directly before trusting a webhook.

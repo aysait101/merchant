@@ -12,6 +12,8 @@ run_worker_first = ["/api/*", "/p/*"]
 # "mock" = built-in fake checkout for testing. Switch to "live" once src/lib/hala.js is filled in.
 HALA_MODE = "mock"
 HALA_API_BASE = "https://REPLACE-WITH-HALA-API-BASE"
+# "manual" = organisers transfer by hand or with the CSV. "live" = the Payouts page can send through HALA (fill in sendPayout first).
+HALA_PAYOUTS = "manual"
 
 # Secrets (never put these in this file). Set them in the Cloudflare dashboard
 # (Worker → Settings → Variables and Secrets → Add → type Secret) or with:
@@ -19,6 +21,7 @@ HALA_API_BASE = "https://REPLACE-WITH-HALA-API-BASE"
 #   npx wrangler secret put EVENT_CODE           (optional: required to reserve a booth)
 #   npx wrangler secret put HALA_API_KEY
 #   npx wrangler secret put HALA_WEBHOOK_SECRET
+#   IBAN_KEY: 32 random bytes, base64. Encrypts sellers' IBANs. Never change it once IBANs are saved.
 
 [[d1_databases]]
 binding = "DB"

@@ -51,6 +51,15 @@ function render() {
     $('#outcomes').append(hbar(label, [[n / maxO, '']], `${n}`, `${Math.round((n / made) * 100)}%`));
   }
 
+  // card types
+  const cb = $('#cardBars'); cb.replaceChildren();
+  const maxC = Math.max(1, ...data.schemes.map((c) => c.h));
+  if (!data.schemes.length) cb.innerHTML = '<li class="an-empty" style="display:block">No paid sales yet in this period.</li>';
+  for (const c of data.schemes) {
+    cb.append(hbar(data.schemeNames[c.scheme] || c.scheme, [[c.h / maxC, '']], `${sar(c.h)} SAR`,
+      `${c.n} sale${c.n === 1 ? '' : 's'}, ${sar(c.fee)} SAR fees`));
+  }
+
   // money by zone
   const maxZ = Math.max(1, ...data.zones.map((z) => z.h));
   const zb = $('#zoneBars'); zb.replaceChildren();

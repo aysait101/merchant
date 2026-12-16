@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS payments (
   checkout_url   TEXT,
   created_at     INTEGER NOT NULL,
   expires_at     INTEGER NOT NULL,
-  paid_at        INTEGER
+  paid_at        INTEGER,
+  card_scheme    TEXT,                    -- mada | visa | mastercard | amex | gcc
+  fee_halalas    INTEGER                  -- HALA fee, fixed when paid
 );
 CREATE INDEX IF NOT EXISTS payments_by_booth ON payments(reservation_id, created_at);
 
@@ -49,3 +51,32 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count        INTEGER NOT NULL,
   window_start INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bank_accounts (
+  reservation_id INTEGER PRIMARY KEY,
+  holder_name    TEXT NOT NULL,
+  iban_enc       TEXT NOT NULL,     -- AES-GCM encrypted with the IBAN_KEY secret
+  iban_last4     TEXT NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id             TEXT PRIMARY KEY,
+  reservation_id INTEGER NOT NULL,
+  amount_halalas INTEGER NOT NULL,
+  holder_name    TEXT NOT NULL,     -- bank details copied at request time
+  iban_enc       TEXT NOT NULL,
+  iban_last4     TEXT NOT NULL,
+  status         TEXT NOT NULL,     -- requested | sent | rejected
+  requested_at   INTEGER NOT NULL,
+  processed_at   INTEGER,
+  reference      TEXT,              -- bank / HALA transfer reference
+  note           TEXT               -- reason when rejected
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_payout ON payouts(reservation_id) WHERE status = 'requested';
+CREATE INDEX IF NOT EXISTS payouts_by_booth ON payouts(reservation_id, requested_at);
